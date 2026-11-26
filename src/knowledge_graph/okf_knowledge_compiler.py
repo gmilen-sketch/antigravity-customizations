@@ -98,7 +98,7 @@ def sync_kb_to_graph(kb_root: str = DEFAULT_KB_ROOT, graph_path: str = None, cac
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     for md_file in sorted(kb_path.rglob("*.md")):
-        if md_file.name in ("index.md", "log.md", "README.md"):
+        if md_file.name.lower() in ("index.md", "log.md", "readme.md"):
             continue
         text = md_file.read_text(encoding="utf-8", errors="ignore")
         meta = parse_frontmatter(text)

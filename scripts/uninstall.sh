@@ -55,6 +55,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
     done
     rm -rf "${DEST_HOME}/.gemini/antigravity/plugin_data/antigravity-customizations"
     rm -rf "${DEST_HOME}/.agents/antigravity-runtime"
+    rm -rf "${DEST_HOME}/.cursor/skills" "${DEST_HOME}/.cursor/agents" "${DEST_HOME}/.cursor/rules"
 fi
 
 echo "[3/3] Cleaning up empty customization directories..."

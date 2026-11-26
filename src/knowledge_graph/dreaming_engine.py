@@ -216,6 +216,38 @@ def _consume_reasoner_plan(
     return approved_patches
 
 
+def _kb_has_dossier_files(kb_dir: str) -> bool:
+    """Returns True when kb_dir contains at least one .md dossier beyond skeleton index/log/readme."""
+    if not kb_dir or not os.path.isdir(kb_dir):
+        return False
+    skeleton_names = {"index.md", "log.md", "readme.md"}
+    for root, _dirs, files in os.walk(kb_dir):
+        for fname in files:
+            if fname.lower().endswith(".md") and fname.lower() not in skeleton_names:
+                return True
+    return False
+
+
+def resolve_active_kb_dir(kb_root: Optional[str] = None) -> str:
+    """Resolves the active OKF kb/ directory, preferring populated user/runtime kb/ over empty plugin skeleton."""
+    explicit = (kb_root or os.environ.get("KG_KB_ROOT") or "").strip()
+    if explicit:
+        expanded = os.path.expanduser(explicit)
+        if os.path.isdir(expanded):
+            return expanded
+    kb_candidates = [
+        os.path.expanduser("~/.gemini/antigravity/kb"),
+        os.path.expanduser("~/kb"),
+        os.path.expanduser("~/.gemini/antigravity/bin/kb"),
+        os.path.join(REPO_ROOT, "kb"),
+        os.path.join(SRC_DIR, "kb"),
+    ]
+    for cand in kb_candidates:
+        if _kb_has_dossier_files(cand):
+            return cand
+    return next((c for c in kb_candidates if os.path.isdir(c)), kb_candidates[0])
+
+
 def run_dreaming_pipeline(
     lookback_hours: int = 24,
     graph_path: str = None,
@@ -226,6 +258,7 @@ def run_dreaming_pipeline(
     now_ts: Optional[float] = None,
     reasoner_plan_path: str = REASONER_PLAN_PATH,
     warm_cache_path: str = WARM_CACHE_PATH,
+    kb_root: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Master Dreaming v5.3 & Self-Optimization Orchestrator."""
     effective_now = now_ts if now_ts is not None else time.time()
@@ -428,13 +461,7 @@ def run_dreaming_pipeline(
             pass
 
     # 3. Synchronize Open Knowledge Format (OKF v0.2) Dossiers (`kb/`) into KG & Warm Cache
-    kb_candidates = [
-        os.path.join(REPO_ROOT, "kb"),
-        os.path.join(SRC_DIR, "kb"),
-        os.path.expanduser("~/kb"),
-        os.path.expanduser("~/.gemini/antigravity/bin/kb"),
-    ]
-    kb_dir = next((c for c in kb_candidates if os.path.isdir(c)), kb_candidates[0])
+    kb_dir = resolve_active_kb_dir(kb_root)
     okf_res = sync_kb_to_graph(kb_root=kb_dir, graph_path=active_graph, cache_path=warm_cache_path)
 
     # 4. Emit Reasoning Payload for `dreaming-improvement-reasoner` Subagent

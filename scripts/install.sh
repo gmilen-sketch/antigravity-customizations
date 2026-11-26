@@ -19,7 +19,7 @@ TARGET="all"
 DEST_HOME="${HOME}"
 DRY_RUN="false"
 RUN_VERIFY="false"
-PLUGIN_ONLY="false"
+PLUGIN_ONLY="true"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -43,8 +43,12 @@ while [[ $# -gt 0 ]]; do
             PLUGIN_ONLY="true"
             shift 1
             ;;
+        --standalone|--standalone-mirror)
+            PLUGIN_ONLY="false"
+            shift 1
+            ;;
         -h|--help)
-            echo "Usage: ./scripts/install.sh [--target all|agy|antigravity|claude-code|cursor|cloud-code] [--home <dir>] [--plugin-only] [--dry-run] [--verify]"
+            echo "Usage: ./scripts/install.sh [--target all|agy|antigravity|claude-code|cursor|cloud-code] [--home <dir>] [--plugin-only|--standalone] [--dry-run] [--verify]"
             exit 0
             ;;
         *)
@@ -166,24 +170,14 @@ PYMOD
     done
     cp "${REPO_ROOT}/src/mcp_deep_research.py" "${DEST_HOME}/.gemini/antigravity/bin/mcp_deep_research.py"
     chmod +x "${DEST_HOME}/.gemini/antigravity/bin/mcp_deep_research.py" 2>/dev/null || true
-    sed "s|\./src/hooks/|${PLUGIN_DEST}/src/hooks/|g" "${REPO_ROOT}/hooks.json" > "${DEST_HOME}/.gemini/antigravity/hooks.json"
-    sed 's|${PLUGIN_ROOT}|'"${PLUGIN_DEST}"'|g' "${REPO_ROOT}/mcp_config.json" > "${DEST_HOME}/.gemini/antigravity/mcp_config.json"
 
-    if [[ "$PLUGIN_ONLY" != "true" ]]; then
-        mkdir -p "${DEST_HOME}/.gemini/skills" "${DEST_HOME}/.gemini/agents"
-        cp -r "${REPO_ROOT}/skills" "${DEST_HOME}/.gemini/config/"
-        cp -r "${REPO_ROOT}/agents" "${DEST_HOME}/.gemini/config/"
-        cp -r "${REPO_ROOT}/rules" "${DEST_HOME}/.gemini/config/"
-        cp -r "${REPO_ROOT}/skills/"* "${DEST_HOME}/.gemini/skills/" 2>/dev/null || true
-        cp -r "${REPO_ROOT}/agents/"* "${DEST_HOME}/.gemini/agents/" 2>/dev/null || true
-        sed "s|\./src/hooks/|${PLUGIN_DEST}/src/hooks/|g" "${REPO_ROOT}/hooks.json" > "${DEST_HOME}/.gemini/config/hooks.json"
-        sed 's|${PLUGIN_ROOT}|'"${PLUGIN_DEST}"'|g' "${REPO_ROOT}/mcp_config.json" > "${DEST_HOME}/.gemini/config/mcp_config.json"
-    fi
-
-    # Enable PluginUserConfig in ~/.gemini/config/config.json without clobbering existing user keys
-    DEST_CFG="${DEST_HOME}/.gemini/config/config.json" PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYCFG' || true
+    if [[ "$PLUGIN_ONLY" == "true" ]]; then
+        # Single canonical active root: native plugin (~/.gemini/config/plugins/antigravity-customizations/)
+        python3 -B "${REPO_ROOT}/src/hooks/lazy_plugin_bootstrap.py" --prune-duplicates --home "${DEST_HOME}" >/dev/null 2>&1 || true
+        DEST_CFG="${DEST_HOME}/.gemini/config/config.json" PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYCFG' || true
 import json, os
 cfg_path = os.environ["DEST_CFG"]
+os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
 data = {}
 if os.path.exists(cfg_path):
     try:
@@ -196,16 +190,44 @@ plugins.setdefault("antigravity-customizations", {})["enabled"] = True
 with open(cfg_path, "w", encoding="utf-8") as f:
     json.dump(data, f, indent=2)
 PYCFG
-
-    # Live-enable in Language Server state store if reachable (zero restart required)
-    local ls_rpc_path="${ANTIGRAVITY_LS_RPC_PATH:-/v1/state/write}"
-    local ls_csrf_header="${ANTIGRAVITY_CSRF_HEADER:-x-antigravity-csrf-token}"
-    if [[ -n "${ANTIGRAVITY_LS_ADDRESS:-}" && -n "${ANTIGRAVITY_CSRF_TOKEN:-}" ]]; then
-        curl -sS -X POST \
-            "http://${ANTIGRAVITY_LS_ADDRESS}${ls_rpc_path}" \
-            -H "Content-Type: application/json" \
-            -H "${ls_csrf_header}: ${ANTIGRAVITY_CSRF_TOKEN}" \
-            -d '{"userConfig":{"plugins":{"antigravity-customizations":{"enabled":true}}}}' >/dev/null 2>&1 || true
+        local ls_rpc_path="${ANTIGRAVITY_LS_RPC_PATH:-/v1/state/write}"
+        local ls_csrf_header="${ANTIGRAVITY_CSRF_HEADER:-x-antigravity-csrf-token}"
+        if [[ -n "${ANTIGRAVITY_LS_ADDRESS:-}" && -n "${ANTIGRAVITY_CSRF_TOKEN:-}" ]]; then
+            curl -sS -X POST \
+                "http://${ANTIGRAVITY_LS_ADDRESS}${ls_rpc_path}" \
+                -H "Content-Type: application/json" \
+                -H "${ls_csrf_header}: ${ANTIGRAVITY_CSRF_TOKEN}" \
+                -d '{"userConfig":{"plugins":{"antigravity-customizations":{"enabled":true}}}}' >/dev/null 2>&1 || true
+        fi
+    else
+        # Standalone global mirror mode (--standalone): disable native plugin root to prevent 2x hooks / 3x rules
+        ensure_persistent_runtime
+        local RUNTIME_ROOT="${DEST_HOME}/.agents/antigravity-runtime"
+        rm -rf "${PLUGIN_DEST}"
+        rm -f "${DEST_HOME}/.gemini/antigravity/hooks.json" "${DEST_HOME}/.gemini/antigravity/mcp_config.json"
+        rm -rf "${DEST_HOME}/.gemini/skills" "${DEST_HOME}/.gemini/agents"
+        mkdir -p "${DEST_HOME}/.gemini/config"
+        cp -r "${REPO_ROOT}/skills" "${DEST_HOME}/.gemini/config/"
+        cp -r "${REPO_ROOT}/agents" "${DEST_HOME}/.gemini/config/"
+        cp -r "${REPO_ROOT}/rules" "${DEST_HOME}/.gemini/config/"
+        sed "s|\./src/hooks/|${RUNTIME_ROOT}/src/hooks/|g" "${REPO_ROOT}/hooks.json" > "${DEST_HOME}/.gemini/config/hooks.json"
+        sed 's|${PLUGIN_ROOT}|'"${RUNTIME_ROOT}"'|g' "${REPO_ROOT}/mcp_config.json" > "${DEST_HOME}/.gemini/config/mcp_config.json"
+        DEST_CFG="${DEST_HOME}/.gemini/config/config.json" PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYCFG_OFF' || true
+import json, os
+cfg_path = os.environ["DEST_CFG"]
+os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+data = {}
+if os.path.exists(cfg_path):
+    try:
+        with open(cfg_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        data = {}
+plugins = data.setdefault("plugins", {})
+plugins["antigravity-customizations"] = {"enabled": False}
+with open(cfg_path, "w", encoding="utf-8") as f:
+    json.dump(data, f, indent=2)
+PYCFG_OFF
     fi
 }
 
@@ -233,15 +255,20 @@ install_claude_code() {
 }
 
 install_cursor_and_cloud_code() {
-    echo "[4/4] Installing into Cursor / Windsurf / Cloud Code (${DEST_HOME}/.cursor & ${DEST_HOME}/.agents)..."
+    echo "[4/4] Installing into Cursor / Windsurf / Cloud Code (${DEST_HOME}/.cursor)..."
     [[ "$DRY_RUN" == "true" ]] && return 0
     ensure_persistent_runtime
     local RUNTIME_SRC="${DEST_HOME}/.agents/antigravity-runtime/src"
     mkdir -p "${DEST_HOME}/.cursor" "${DEST_HOME}/.agents"
-    cp -r "${REPO_ROOT}/skills" "${DEST_HOME}/.agents/"
-    cp -r "${REPO_ROOT}/agents" "${DEST_HOME}/.agents/"
-    cp -r "${REPO_ROOT}/rules" "${DEST_HOME}/.agents/"
+    cp -r "${REPO_ROOT}/skills" "${DEST_HOME}/.cursor/"
+    cp -r "${REPO_ROOT}/agents" "${DEST_HOME}/.cursor/"
+    cp -r "${REPO_ROOT}/rules" "${DEST_HOME}/.cursor/"
     sed "s|\"src/|\"${RUNTIME_SRC}/|g" "${REPO_ROOT}/.mcp.json" > "${DEST_HOME}/.cursor/mcp.json"
+    if [[ "$TARGET" == "cloud-code" && "$PLUGIN_ONLY" != "true" ]]; then
+        cp -r "${REPO_ROOT}/skills" "${DEST_HOME}/.agents/"
+        cp -r "${REPO_ROOT}/agents" "${DEST_HOME}/.agents/"
+        cp -r "${REPO_ROOT}/rules" "${DEST_HOME}/.agents/"
+    fi
 }
 
 case "$TARGET" in
@@ -268,8 +295,8 @@ esac
 echo "✅ Antigravity Customizations Suite v1.5.0 installed successfully for target '${TARGET}'!"
 
 if [[ "$RUN_VERIFY" == "true" && "$DRY_RUN" == "false" ]]; then
-    echo "[5/5] Verifying 7 Antigravity Customization Primitives & Clean-Room Test Suite..."
-    DEST_HOME="${DEST_HOME}" REPO_ROOT="${REPO_ROOT}" PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYEOF'
+    echo "[5/5] Verifying 7 Antigravity Customization Primitives, Single Canonical Root & Clean-Room Test Suite..."
+    DEST_HOME="${DEST_HOME}" REPO_ROOT="${REPO_ROOT}" PLUGIN_ONLY="${PLUGIN_ONLY}" PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYEOF'
 import json
 import os
 import pathlib
@@ -278,10 +305,15 @@ import sys
 
 dest_home = pathlib.Path(os.environ["DEST_HOME"])
 repo_root = pathlib.Path(os.environ["REPO_ROOT"])
+plugin_only = os.environ.get("PLUGIN_ONLY", "true") == "true"
+sys.path.insert(0, str(repo_root / "src"))
+from hooks.lazy_plugin_bootstrap import audit_active_customization_roots
+
 plugin_dir = dest_home / ".gemini" / "config" / "plugins" / "antigravity-customizations"
+cfg_dir = dest_home / ".gemini" / "config"
 mod_names = ("agy-core-governance", "agy-knowledge-graph", "agy-cloud-architect", "agy-workspace-automation")
 
-self_contained_ok = (plugin_dir / "plugin.json").is_file() and (plugin_dir / "README.md").is_file()
+self_contained_ok = (not plugin_only) or ((plugin_dir / "plugin.json").is_file() and (plugin_dir / "README.md").is_file())
 for mp in mod_names:
     mdir = dest_home / ".gemini" / "config" / "plugins" / mp
     if not (mdir / "plugin.json").is_file() or not (mdir / "assets" / "logo.svg").is_file():
@@ -290,26 +322,34 @@ for mp in mod_names:
         if "../../" in jf.read_text(encoding="utf-8"):
             self_contained_ok = False
 
-hooks_target = dest_home / ".gemini" / "config" / "hooks.json"
-if not hooks_target.is_file():
-    hooks_target = plugin_dir / "hooks.json"
-mcp_target = dest_home / ".gemini" / "config" / "mcp_config.json"
-if not mcp_target.is_file():
-    mcp_target = plugin_dir / "mcp_config.json"
+active_root = plugin_dir if plugin_only else cfg_dir
+hooks_target = active_root / "hooks.json"
+mcp_target = active_root / "mcp_config.json"
+root_audit = audit_active_customization_roots(str(dest_home), workspace_dir=os.getcwd())
+
+if plugin_only:
+    skills_ok = len(json.loads((plugin_dir / "skills.json").read_text(encoding="utf-8")).get("skills", [])) == 20
+    agents_ok = len(json.loads((plugin_dir / "agents.json").read_text(encoding="utf-8")).get("agents", [])) == 5
+    rules_ok = len(json.loads((plugin_dir / "rules.json").read_text(encoding="utf-8")).get("rules", [])) == 3
+else:
+    skills_ok = (cfg_dir / "skills").is_dir() and len([p for p in (cfg_dir / "skills").iterdir() if p.is_dir() and (p / "SKILL.md").is_file()]) >= 20
+    agents_ok = (cfg_dir / "agents").is_dir() and len([p for p in (cfg_dir / "agents").iterdir() if p.is_dir() and (p / "agent.md").is_file()]) >= 5
+    rules_ok = all((cfg_dir / "rules" / rn).is_file() for rn in ("AGENTS.md", "GEMINI.md", "no-bullshit.md"))
 
 checks = {
     "1_plugin_and_4_modular_packs": self_contained_ok,
     "2_bitemporal_knowledge_graph": (dest_home / ".gemini" / "antigravity" / "knowledge_graph.json").is_file(),
-    "3_twotier_20_pdq_skills": len(json.loads((plugin_dir / "skills.json").read_text(encoding="utf-8")).get("skills", [])) == 20,
-    "4_five_custom_subagents": len(json.loads((plugin_dir / "agents.json").read_text(encoding="utf-8")).get("agents", [])) == 5,
-    "5_three_arm_b_rules": len(json.loads((plugin_dir / "rules.json").read_text(encoding="utf-8")).get("rules", [])) == 3,
-    "6_parsehooks_lifecycle_hooks": len(json.loads(hooks_target.read_text(encoding="utf-8"))) >= 3,
-    "7_ten_eager_mcps_and_3_sidecars": len(json.loads(mcp_target.read_text(encoding="utf-8")).get("mcpServers", {})) >= 10,
+    "3_twotier_20_pdq_skills": skills_ok,
+    "4_five_custom_subagents": agents_ok,
+    "5_three_arm_b_rules": rules_ok,
+    "6_parsehooks_lifecycle_hooks": hooks_target.is_file() and len(json.loads(hooks_target.read_text(encoding="utf-8"))) >= 3,
+    "7_ten_eager_mcps_and_3_sidecars": mcp_target.is_file() and len(json.loads(mcp_target.read_text(encoding="utf-8")).get("mcpServers", {})) >= 10,
     "8_legacy_customizations_review_manifest": (dest_home / ".gemini" / "antigravity" / "plugin_data" / "antigravity-customizations" / "LEGACY_CUSTOMIZATIONS_REVIEW.md").is_file(),
+    "9_single_canonical_active_root": root_audit["passed"],
 }
 
 if not all(checks.values()):
-    print(json.dumps({"verdict": "FAIL", "checks": checks}, indent=2))
+    print(json.dumps({"verdict": "FAIL", "checks": checks, "root_audit": root_audit}, indent=2))
     sys.exit(1)
 
 if os.environ.get("AGY_INSTALL_VERIFY_IN_PROGRESS") != "1":

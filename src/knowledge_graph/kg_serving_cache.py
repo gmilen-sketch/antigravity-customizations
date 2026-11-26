@@ -49,13 +49,16 @@ def hydrate_serving_cache(graph_path: str, cache_path: str = WARM_CACHE_PATH) ->
     raw_nodes = graph.get("nodes", [])
     servable_nodes = filter_servable_nodes(raw_nodes)
 
+    edges = graph.get("edges", [])
     warm_data = {
         "version": graph.get("version", "2.0-OKF-v0.2"),
         "okf_version": "0.2",
         "updated_at": time.time(),
         "warmed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+        "nodes_count": len(servable_nodes),
+        "edges_count": len(edges),
         "nodes": servable_nodes,
-        "edges": graph.get("edges", []),
+        "edges": edges,
     }
 
     cache_dir = os.path.dirname(cache_path)

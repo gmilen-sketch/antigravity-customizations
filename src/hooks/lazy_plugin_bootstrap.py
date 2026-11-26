@@ -433,29 +433,47 @@ def merge_legacy_customizations(home_dir: str) -> dict:
         header = "# Integrated User Custom Rules (Preserved Alongside Antigravity v1.4.0)\n\n"
         target_custom_rule.write_text(header + "\n\n---\n\n".join(rule_sections) + "\n", encoding="utf-8")
 
-    # 2. Merge custom top-level hooks into ~/.gemini/config/hooks.json & ~/.gemini/antigravity/hooks.json
+    # 2. Merge custom top-level hooks into ~/.gemini/config/hooks.json (single-root safe)
+    plugin_active = (home / ".gemini/config/plugins/antigravity-customizations/plugin.json").is_file()
     bkp_hooks = files_backup_root / ".gemini/config/hooks.json"
     if bkp_hooks.is_file():
         try:
             old_h = json.loads(bkp_hooks.read_text(encoding="utf-8"))
             if isinstance(old_h, dict):
-                for dest_h in (home / ".gemini/config/hooks.json", home / ".gemini/antigravity/hooks.json"):
-                    if dest_h.is_file():
-                        cur_h = json.loads(dest_h.read_text(encoding="utf-8"))
-                        for k, v in old_h.items():
-                            if k not in MANAGED_HOOK_KEYS and k != "hooks" and isinstance(v, dict):
-                                cur_h[k] = v
-                                if k not in merged_summary["merged_hooks"]:
-                                    merged_summary["merged_hooks"].append(k)
+                hook_targets = (
+                    [home / ".gemini/config/hooks.json"]
+                    if plugin_active
+                    else [home / ".gemini/config/hooks.json", home / ".gemini/antigravity/hooks.json"]
+                )
+                for dest_h in hook_targets:
+                    cur_h = json.loads(dest_h.read_text(encoding="utf-8")) if dest_h.is_file() else {}
+                    if plugin_active:
+                        for mk in MANAGED_HOOK_KEYS:
+                            cur_h.pop(mk, None)
+                    for k, v in old_h.items():
+                        if k not in MANAGED_HOOK_KEYS and k != "hooks" and isinstance(v, dict):
+                            cur_h[k] = v
+                            if k not in merged_summary["merged_hooks"]:
+                                merged_summary["merged_hooks"].append(k)
+                    if cur_h:
+                        dest_h.parent.mkdir(parents=True, exist_ok=True)
                         dest_h.write_text(json.dumps(cur_h, indent=2) + "\n", encoding="utf-8")
         except Exception:
             pass
 
-    # 3. Merge custom mcpServers into ~/.gemini/config/mcp_config.json, ~/.gemini/antigravity/mcp_config.json, & ~/.cursor/mcp.json
-    for mcp_rel, live_targets in (
-        (".gemini/config/mcp_config.json", [home / ".gemini/config/mcp_config.json", home / ".gemini/antigravity/mcp_config.json"]),
-        (".cursor/mcp.json", [home / ".cursor/mcp.json"]),
-    ):
+    # 3. Merge custom mcpServers into ~/.gemini/config/mcp_config.json & ~/.cursor/mcp.json (single-root safe)
+    mcp_target_pairs = (
+        [
+            (".gemini/config/mcp_config.json", [home / ".gemini/config/mcp_config.json"]),
+            (".cursor/mcp.json", [home / ".cursor/mcp.json"]),
+        ]
+        if plugin_active
+        else [
+            (".gemini/config/mcp_config.json", [home / ".gemini/config/mcp_config.json", home / ".gemini/antigravity/mcp_config.json"]),
+            (".cursor/mcp.json", [home / ".cursor/mcp.json"]),
+        ]
+    )
+    for mcp_rel, live_targets in mcp_target_pairs:
         bkp_m = files_backup_root / mcp_rel
         if not bkp_m.is_file():
             continue
@@ -463,14 +481,18 @@ def merge_legacy_customizations(home_dir: str) -> dict:
             old_m = json.loads(bkp_m.read_text(encoding="utf-8"))
             old_servers = (old_m.get("mcpServers") or {}) if isinstance(old_m, dict) else {}
             for dest_m in live_targets:
-                if dest_m.is_file():
-                    cur_m = json.loads(dest_m.read_text(encoding="utf-8"))
-                    cur_servers = cur_m.setdefault("mcpServers", {})
-                    for sk, sv in old_servers.items():
-                        if sk not in MANAGED_MCP_KEYS:
-                            cur_servers[sk] = sv
-                            if sk not in merged_summary["merged_mcp_servers"]:
-                                merged_summary["merged_mcp_servers"].append(sk)
+                cur_m = json.loads(dest_m.read_text(encoding="utf-8")) if dest_m.is_file() else {}
+                cur_servers = cur_m.setdefault("mcpServers", {})
+                if plugin_active and mcp_rel.startswith(".gemini/"):
+                    for m_srv in MANAGED_MCP_KEYS:
+                        cur_servers.pop(m_srv, None)
+                for sk, sv in old_servers.items():
+                    if sk not in MANAGED_MCP_KEYS:
+                        cur_servers[sk] = sv
+                        if sk not in merged_summary["merged_mcp_servers"]:
+                            merged_summary["merged_mcp_servers"].append(sk)
+                if cur_servers or not mcp_rel.startswith(".gemini/"):
+                    dest_m.parent.mkdir(parents=True, exist_ok=True)
                     dest_m.write_text(json.dumps(cur_m, indent=2) + "\n", encoding="utf-8")
         except Exception:
             pass
@@ -610,6 +632,174 @@ def _bind_sidecars_and_prune_projects(paths: dict) -> int:
     return pruned
 
 
+def prune_duplicate_standalone_mirrors(home_dir: str) -> dict:
+    """Removes suite-managed duplicate hooks, rules, skills, agents, and MCP entries outside the active plugin root."""
+    paths = _resolve_paths(home_dir)
+    home = paths["home"]
+    plugin_dir = home / ".gemini/config/plugins/antigravity-customizations"
+    if not (plugin_dir / "plugin.json").is_file():
+        return {"status": "skipped_standalone_mode", "removed_paths": []}
+
+    removed = []
+    suite_skills = _managed_skill_names()
+
+    for rdir_rel in (".gemini/config/rules", ".gemini/antigravity/rules", ".agents/rules"):
+        rdir = home / rdir_rel
+        if rdir.is_dir():
+            for rname in MANAGED_RULES:
+                rf = rdir / rname
+                if rf.is_file() or rf.is_symlink():
+                    rf.unlink()
+                    removed.append(str(rf.relative_to(home)))
+
+    for sroot_rel in (".gemini/config/skills", ".gemini/antigravity/skills", ".gemini/skills", ".agents/skills"):
+        sroot = home / sroot_rel
+        if sroot.is_dir():
+            for sname in suite_skills:
+                sd = sroot / sname
+                if sd.is_symlink():
+                    sd.unlink()
+                    removed.append(str(sd.relative_to(home)))
+                elif sd.is_dir():
+                    shutil.rmtree(sd)
+                    removed.append(str(sd.relative_to(home)))
+
+    for aroot_rel in (".gemini/config/agents", ".gemini/antigravity/agents", ".gemini/agents", ".agents/agents"):
+        aroot = home / aroot_rel
+        if aroot.is_dir():
+            for aname in MANAGED_AGENTS:
+                for cand in (aroot / aname, aroot / f"{aname}.md"):
+                    if cand.is_symlink() or cand.is_file():
+                        cand.unlink()
+                        removed.append(str(cand.relative_to(home)))
+                    elif cand.is_dir():
+                        shutil.rmtree(cand)
+                        removed.append(str(cand.relative_to(home)))
+
+    for hrel in (".gemini/config/hooks.json", ".gemini/antigravity/hooks.json", ".agents/hooks.json"):
+        hf = home / hrel
+        if hf.is_file():
+            try:
+                hdata = json.loads(hf.read_text(encoding="utf-8"))
+                if isinstance(hdata, dict):
+                    changed = False
+                    for mk in MANAGED_HOOK_KEYS:
+                        if mk in hdata:
+                            hdata.pop(mk, None)
+                            changed = True
+                    if not hdata:
+                        hf.unlink()
+                        removed.append(hrel)
+                    elif changed:
+                        hf.write_text(json.dumps(hdata, indent=2) + "\n", encoding="utf-8")
+                        removed.append(f"{hrel}:managed_keys")
+            except Exception:
+                pass
+
+    for mrel in (".gemini/config/mcp_config.json", ".gemini/antigravity/mcp_config.json", ".agents/mcp_config.json"):
+        mf = home / mrel
+        if mf.is_file():
+            try:
+                mdata = json.loads(mf.read_text(encoding="utf-8"))
+                servers = mdata.get("mcpServers") if isinstance(mdata, dict) else None
+                if isinstance(servers, dict):
+                    changed = False
+                    for mk in MANAGED_MCP_KEYS:
+                        if mk in servers:
+                            servers.pop(mk, None)
+                            changed = True
+                    if not servers and set(mdata.keys()) <= {"mcpServers"}:
+                        mf.unlink()
+                        removed.append(mrel)
+                    elif changed:
+                        mf.write_text(json.dumps(mdata, indent=2) + "\n", encoding="utf-8")
+                        removed.append(f"{mrel}:managed_keys")
+            except Exception:
+                pass
+
+    return {"status": "pruned", "removed_paths": removed}
+
+
+def audit_active_customization_roots(home_dir: str, workspace_dir: str = "") -> dict:
+    """Detects duplicate active hooks.json, rules/{AGENTS,GEMINI,no-bullshit}.md, or suite skills across discovery roots."""
+    paths = _resolve_paths(home_dir)
+    home = paths["home"]
+    plugin_root = home / ".gemini/config/plugins/antigravity-customizations"
+    plugin_enabled = True
+    if paths["config_json"].is_file():
+        try:
+            cdata = json.loads(paths["config_json"].read_text(encoding="utf-8")) or {}
+            p_entry = (cdata.get("plugins") or {}).get("antigravity-customizations")
+            if isinstance(p_entry, dict) and p_entry.get("enabled") is False:
+                plugin_enabled = False
+        except Exception:
+            pass
+
+    roots = []
+    if (plugin_root / "plugin.json").is_file() and plugin_enabled:
+        roots.append(("plugin:antigravity-customizations", plugin_root))
+    roots.extend([
+        ("global:.gemini/config", home / ".gemini/config"),
+        ("global:.gemini/antigravity", home / ".gemini/antigravity"),
+        ("global:.gemini", home / ".gemini"),
+        ("global:.agents", home / ".agents"),
+    ])
+    if workspace_dir:
+        ws = pathlib.Path(workspace_dir).resolve()
+        if ws != REPO_ROOT.resolve() and (ws / ".agents").is_dir():
+            roots.append(("workspace:.agents", ws / ".agents"))
+
+    hook_roots = []
+    rule_roots = {r: [] for r in MANAGED_RULES}
+    skill_roots = []
+    suite_skills = _managed_skill_names()
+
+    for label, rpath in roots:
+        if not rpath.is_dir():
+            continue
+        hf = rpath / "hooks.json"
+        if hf.is_file():
+            try:
+                hd = json.loads(hf.read_text(encoding="utf-8"))
+                if isinstance(hd, dict) and any(
+                    mk in hd and (not isinstance(hd[mk], dict) or hd[mk].get("enabled", True) is not False)
+                    for mk in MANAGED_HOOK_KEYS
+                ):
+                    hook_roots.append(label)
+            except Exception:
+                pass
+        rdir = rpath / "rules"
+        if rdir.is_dir():
+            for rname in MANAGED_RULES:
+                if (rdir / rname).is_file():
+                    rule_roots[rname].append(label)
+        sdir = rpath / "skills"
+        if sdir.is_dir() and any((sdir / sn / "SKILL.md").is_file() for sn in suite_skills):
+            skill_roots.append(label)
+
+    duplicates = {}
+    if len(hook_roots) > 1:
+        duplicates["hooks.json"] = hook_roots
+    for rname, rlist in rule_roots.items():
+        if len(rlist) > 1:
+            duplicates[f"rules/{rname}"] = rlist
+    if len(skill_roots) > 1:
+        duplicates["skills/*"] = skill_roots
+
+    active_total = max(
+        len(hook_roots),
+        max((len(v) for v in rule_roots.values()), default=0),
+        len(skill_roots),
+    )
+    return {
+        "passed": len(duplicates) == 0 and active_total >= 1,
+        "duplicates": duplicates,
+        "hook_roots": hook_roots,
+        "rule_roots": rule_roots,
+        "skill_roots": skill_roots,
+    }
+
+
 def reconcile_host_environment(home_dir: str, force: bool = False) -> dict:
     """Executes idempotent Turn-1 / version-bump host reconciliation."""
     t0 = time.monotonic()
@@ -648,6 +838,7 @@ def reconcile_host_environment(home_dir: str, force: bool = False) -> dict:
 
     # 2. Audit and back up pre-existing user customizations into legacy_standalone_backup/ (R1)
     review_summary = backup_and_audit_existing_customizations(home_dir)
+    prune_duplicate_standalone_mirrors(home_dir)
     backed_up = [
         it["name"]
         for it in review_summary.get("discovered_items", [])
@@ -696,6 +887,9 @@ def main() -> int:
     parser.add_argument("--full-host-reconcile", action="store_true", help="Force full reconciliation")
     parser.add_argument("--backup-existing", action="store_true", help="Pre-install backup and audit of existing customizations")
     parser.add_argument("--merge-legacy", action="store_true", help="Non-destructively merge backed-up rules, hooks, and MCP servers")
+    parser.add_argument("--prune-duplicates", action="store_true", help="Remove duplicate suite mirrors when native plugin mode is active")
+    parser.add_argument("--audit-roots", action="store_true", help="Audit active customization discovery roots for duplicates")
+    parser.add_argument("--workspace", default="", help="Optional workspace path for .agents duplication audit")
     parser.add_argument("--home", default=os.path.expanduser("~"), help="Target HOME directory")
     parser.add_argument("--self-test", action="store_true", help="Run hermetic self-test in temp dir")
     args = parser.parse_args()
@@ -712,6 +906,15 @@ def main() -> int:
     if args.backup_existing:
         print(json.dumps(backup_and_audit_existing_customizations(args.home)))
         return 0
+
+    if args.prune_duplicates:
+        print(json.dumps(prune_duplicate_standalone_mirrors(args.home)))
+        return 0
+
+    if args.audit_roots:
+        audit_res = audit_active_customization_roots(args.home, workspace_dir=args.workspace)
+        print(json.dumps(audit_res, indent=2))
+        return 0 if audit_res["passed"] else 1
 
     if args.merge_legacy:
         print(json.dumps(merge_legacy_customizations(args.home)))

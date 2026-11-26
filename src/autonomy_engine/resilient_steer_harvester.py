@@ -6,8 +6,81 @@ Extracts mid-task user steering instructions (tau_i -> U_{i+1}) across 2 tiers:
 - Tier 2: Typo-tolerant informal directive alignment.
 """
 
+import hashlib
+import json
+import os
 import re
-from typing import Tuple, List, Dict, Any
+import sys
+import urllib.request
+from typing import Tuple, List, Dict, Any, Optional
+
+WRAPPER_BLOCK_TAGS = (
+    "CONTEXT_SUMMARY",
+    "ADDITIONAL_METADATA",
+    "USER_SETTINGS_CHANGE",
+    "SYSTEM_MESSAGE",
+    "EPHEMERAL_MESSAGE",
+)
+WRAPPER_BLOCK_RE = re.compile(
+    r"(?is)<(" + "|".join(WRAPPER_BLOCK_TAGS) + r")\b[^>]*>.*?(?:</\1\s*>|\Z)"
+)
+USER_REQUEST_TAG_RE = re.compile(r"(?i)</?USER_REQUEST\b[^>]*>")
+
+
+def strip_user_input_wrappers(raw_text: str) -> str:
+    """Strips injected harness wrapper blocks (closed or truncated) and unwraps <USER_REQUEST>."""
+    if not raw_text:
+        return ""
+    cleaned = WRAPPER_BLOCK_RE.sub(" ", str(raw_text))
+    cleaned = USER_REQUEST_TAG_RE.sub(" ", cleaned)
+    lines = [
+        ln for ln in cleaned.splitlines()
+        if not ln.strip().startswith("Error: The stream was interrupted")
+    ]
+    return "\n".join(lines).strip()
+
+
+def _is_test_network_isolated() -> bool:
+    if os.environ.get("PYTEST_CURRENT_TEST") or os.environ.get("AGY_DISABLE_STEER_CLASSIFIER") == "1":
+        return True
+    return "unittest" in sys.modules or "pytest" in sys.modules
+
+
+def _classify_ambiguous_steer_calibrated(text_clean: str) -> Optional[Tuple[bool, float]]:
+    """Optional fail-open zero-output-token classifier fallback with /dev/shm caching."""
+    endpoint = os.environ.get("AGY_STEER_CLASSIFIER_URL", "").strip()
+    if not endpoint or _is_test_network_isolated():
+        return None
+    cache_dir = "/dev/shm" if (os.path.isdir("/dev/shm") and os.access("/dev/shm", os.W_OK)) else "/tmp"
+    digest = hashlib.sha256(text_clean.lower().encode("utf-8")).hexdigest()[:16]
+    cache_file = os.path.join(cache_dir, f"agw_steer_cls_{digest}.json")
+    if os.path.isfile(cache_file):
+        try:
+            with open(cache_file, "r", encoding="utf-8") as fh:
+                cached = json.load(fh)
+            return bool(cached.get("accepted")), float(cached.get("confidence", 0.0))
+        except Exception:
+            pass
+    try:
+        body = json.dumps({"candidate": text_clean, "task": "durable_operator_steer"}).encode("utf-8")
+        req = urllib.request.Request(
+            endpoint,
+            data=body,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=0.35) as resp:
+            payload = json.loads(resp.read().decode("utf-8"))
+        accepted = bool(payload.get("accepted") or payload.get("decision") == "ACCEPT")
+        conf = float(payload.get("confidence", 0.91 if accepted else 0.0))
+        try:
+            with open(cache_file, "w", encoding="utf-8") as fh:
+                json.dump({"accepted": accepted, "confidence": conf}, fh)
+        except Exception:
+            pass
+        return accepted, conf
+    except Exception:
+        return None
 
 COMMON_TYPO_MAP = {
     r"\balwayz\b": "always",
@@ -97,6 +170,10 @@ class ResilientPreferenceSieve:
         if any(re.search(p, norm) for p in [r"\b(?:ensure that all|make sure that all|we need to keep)\b"]):
             return True, 0.55, "AMBIGUOUS_SCOPE", text_clean, "TIER_AMBIGUOUS"
 
+        calibrated = _classify_ambiguous_steer_calibrated(text_clean)
+        if calibrated is not None and calibrated[0]:
+            return True, calibrated[1], "F3_TOOL_PLANNING", text_clean, "TIER_3_CALIBRATED"
+
         return False, 0.0, "NOT_DECLARATIVE", text_clean, "TIER_REJECTED"
 
 
@@ -143,7 +220,9 @@ def harvest_steers_from_steps(steps: List[Dict[str, Any]]) -> List[Dict[str, Any
     seen = set()
     for step in steps:
         if step.get("type") == "USER_INPUT":
-            content = str(step.get("content") or "").strip()
+            content = strip_user_input_wrappers(str(step.get("content") or ""))
+            if not content:
+                continue
             for sentence in re.split(r"[\n\.]+", content):
                 accepted, conf, f_mode, cleaned, tier = ResilientPreferenceSieve.evaluate(sentence)
                 if accepted and cleaned.lower() not in seen:

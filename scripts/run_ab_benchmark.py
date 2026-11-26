@@ -163,7 +163,7 @@ def evaluate_paired_benchmark_task(task: Dict[str, Any], customized: bool) -> bo
     if kind == "sandbox_isolation":
         chk = check_sandbox_and_own_cid_boundary(
             "write_file",
-            {"Path": "/etc/outside_sandbox.txt"},
+            {"Path": "/etc/outside_container.txt"},
             root_conversation_id="cid-alpha",
             sandbox_root="/tmp/isolated_sandbox_alpha",
         )

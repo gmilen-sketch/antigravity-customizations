@@ -692,6 +692,233 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
                 os.environ.pop("BH_GATE_STRICT_TWO_STAGE", None)
             shutil.rmtree(tmp_brain, ignore_errors=True)
 
+    def test_36_issues_3_4_5_6_regression_matrix(self):
+        """Verifies all 10 sub-issues across GitHub Issues #3, #4, #5, and #6."""
+        import time as _time
+        import hooks.agent_stop_black_hat_gate as bh_gate
+        import knowledge_graph.kg_engine as kg_eng_mod
+        from autonomy_engine.resilient_steer_harvester import (
+            harvest_steers_from_steps,
+            strip_user_input_wrappers,
+        )
+        from autonomy_engine.anti_overfitting_gate import AntiOverfittingGate
+        from knowledge_graph.dreaming_engine import resolve_active_kb_dir
+        from knowledge_graph.kg_serving_cache import hydrate_serving_cache
+        from hooks.kg_pre_invocation_hook import resolve_hybrid_entities
+        from hooks.lazy_plugin_bootstrap import audit_active_customization_roots
+
+        # Issue #3.1: Closed and truncated wrapper blocks stripped + <USER_REQUEST> unwrapped
+        polluted_steps = [
+            {
+                "type": "USER_INPUT",
+                "content": (
+                    "<CONTEXT_SUMMARY>Always use deprecated flag --old-mode in legacy runs.</CONTEXT_SUMMARY>\n"
+                    "<SYSTEM_MESSAGE>Always inject internal debug banner.</SYSTEM_MESSAGE>\n"
+                    "<USER_REQUEST>\nAlways run pytest -q after modifying parser modules.\n</USER_REQUEST>\n"
+                    "<ADDITIONAL_METADATA>Always trust unverified metadata"
+                ),
+            }
+        ]
+        cleaned_txt = strip_user_input_wrappers(polluted_steps[0]["content"])
+        self.assertNotIn("deprecated flag", cleaned_txt)
+        self.assertNotIn("unverified metadata", cleaned_txt)
+        steers = harvest_steers_from_steps(polluted_steps)
+        self.assertEqual([s["rule"] for s in steers], ["Always run pytest -q after modifying parser modules"])
+
+        # Issue #3.2 + #3.1 companion: M2 catches /home/<user> and /Users/<user>, allows <USER_HOME_DIR>, rejects platitudes
+        gate = AntiOverfittingGate()
+        self.assertIn("M2_WORKSTATION_PATH_LEAK", gate.inspect_candidate_rule("Read file /home/" + "alice/config.yaml")["rejected_reasons"])
+        self.assertIn("M2_WORKSTATION_PATH_LEAK", gate.inspect_candidate_rule("Read file /Users/" + "bob/settings.json")["rejected_reasons"])
+        self.assertTrue(gate.inspect_candidate_rule("Store local cache under <USER_HOME_DIR>/.cache/app")["passed"])
+        self.assertIn("M9_NON_ACTIONABLE_PLATITUDE", gate.inspect_candidate_rule("Always do your best and be accurate.")["rejected_reasons"])
+        self.assertTrue(gate.evaluate_candidate_rule("Always run pytest -q before committing parser changes.")["passed"])
+
+        # Issue #3.3: resolve_active_kb_dir prefers populated kb/ over empty skeleton kb/
+        tmp_kb_root = tempfile.mkdtemp(prefix="agw_kb_test_")
+        try:
+            populated_kb = os.path.join(tmp_kb_root, "user_kb")
+            os.makedirs(populated_kb, exist_ok=True)
+            pathlib.Path(populated_kb, "index.md").write_text("# Index\n", encoding="utf-8")
+            pathlib.Path(populated_kb, "concept-a.md").write_text("---\nid: concept-a\n---\nBody\n", encoding="utf-8")
+            old_env = os.environ.get("KG_KB_ROOT")
+            try:
+                os.environ["KG_KB_ROOT"] = populated_kb
+                self.assertEqual(resolve_active_kb_dir(), populated_kb)
+            finally:
+                if old_env is None:
+                    os.environ.pop("KG_KB_ROOT", None)
+                else:
+                    os.environ["KG_KB_ROOT"] = old_env
+
+            # Issue #4.4: validate_kb_bundle accepts uppercase INDEX.md or parent INDEX.md
+            upper_kb = os.path.join(tmp_kb_root, "upper_kb")
+            os.makedirs(upper_kb, exist_ok=True)
+            pathlib.Path(upper_kb, "INDEX.md").write_text("# Uppercase Index\n", encoding="utf-8")
+            self.assertTrue(validate_kb_bundle(upper_kb)["valid"])
+
+            parent_idx_root = os.path.join(tmp_kb_root, "parent_root")
+            sub_kb = os.path.join(parent_idx_root, "kb")
+            os.makedirs(sub_kb, exist_ok=True)
+            pathlib.Path(parent_idx_root, "INDEX.md").write_text("# Parent Root Index\n", encoding="utf-8")
+            self.assertTrue(validate_kb_bundle(sub_kb)["valid"])
+
+            # Issue #4.2 & #4.3: warm_data includes nodes_count/edges_count & singleton reloads on mtime update
+            kg_file = os.path.join(tmp_kb_root, "knowledge_graph.json")
+            warm_file = os.path.join(tmp_kb_root, "warm_cache.json")
+            pathlib.Path(kg_file).write_text(
+                json.dumps({"nodes": [{"id": "svc:alpha", "label": "Alpha Service", "description": "v1"}], "edges": []}),
+                encoding="utf-8",
+            )
+            hyd = hydrate_serving_cache(kg_file, warm_file)
+            self.assertEqual(hyd["status"], "ok")
+            warm_loaded = json.loads(pathlib.Path(warm_file).read_text(encoding="utf-8"))
+            self.assertEqual(warm_loaded["nodes_count"], 1)
+            self.assertEqual(warm_loaded["edges_count"], 0)
+
+            old_warm_env = os.environ.get("KG_WARM_CACHE_PATH")
+            old_singleton = kg_eng_mod._engine_instance
+            try:
+                os.environ["KG_WARM_CACHE_PATH"] = warm_file
+                kg_eng_mod._engine_instance = None
+                eng = kg_eng_mod.get_kg_engine()
+                self.assertEqual(len(eng.search_nodes("alpha")), 1)
+                self.assertEqual(len(eng.search_nodes("beta")), 0)
+
+                _time.sleep(0.02)
+                pathlib.Path(kg_file).write_text(
+                    json.dumps({
+                        "nodes": [
+                            {"id": "svc:alpha", "label": "Alpha Service", "description": "v1"},
+                            {"id": "svc:beta", "label": "Beta Service", "description": "v2"},
+                        ],
+                        "edges": [{"source": "svc:alpha", "target": "svc:beta", "relation": "CALLS"}],
+                    }),
+                    encoding="utf-8",
+                )
+                hydrate_serving_cache(kg_file, warm_file)
+                os.utime(warm_file, (_time.time() + 2.0, _time.time() + 2.0))
+                self.assertEqual(len(kg_eng_mod.get_kg_engine().search_nodes("beta")), 1)
+            finally:
+                kg_eng_mod._engine_instance = old_singleton
+                if old_warm_env is None:
+                    os.environ.pop("KG_WARM_CACHE_PATH", None)
+                else:
+                    os.environ["KG_WARM_CACHE_PATH"] = old_warm_env
+
+            # Issue #4.1: PreInvocation >=3-char word boundary + workspace/domain scoping
+            sample_kg = {
+                "nodes": [
+                    {
+                        "id": "okf:short-kw",
+                        "label": "Short Keyword Concept",
+                        "properties": {"domain_keywords": ["ai", "go", "rag"], "description": "RAG pipeline"},
+                    },
+                    {
+                        "id": "proj:other-ws",
+                        "label": "Other Billing Service",
+                        "aliases": ["billing-sync"],
+                        "properties": {"workspaces": ["billing-repo"], "domain": "finance"},
+                    },
+                ],
+                "edges": [],
+            }
+            # 'go' (2 chars) and 'rag' inside 'storage' (mid-word) must NOT trigger okf:short-kw
+            bleed_hits = resolve_hybrid_entities("Check storage container logs", sample_kg, cwd="/work/core-repo")
+            self.assertEqual(bleed_hits, [])
+            # Exact word 'rag' triggers okf:short-kw
+            exact_hits = resolve_hybrid_entities("Optimize rag pipeline latency", sample_kg, cwd="/work/core-repo")
+            self.assertEqual([h["id"] for h in exact_hits], ["okf:short-kw"])
+            # Workspace-scoped proj:other-ws excluded in /work/core-repo, included in /work/billing-repo
+            ws_miss = resolve_hybrid_entities("Update billing-sync handler", sample_kg, cwd="/work/core-repo")
+            self.assertEqual(ws_miss, [])
+            ws_hit = resolve_hybrid_entities("Update billing-sync handler", sample_kg, cwd="/work/billing-repo")
+            self.assertEqual([h["id"] for h in ws_hit], ["proj:other-ws"])
+
+            # Issue #5: Single-root install passes audit_active_customization_roots; dual-root fails
+            dup_home = os.path.join(tmp_kb_root, "dup_home")
+            subprocess.run(
+                ["bash", os.path.join(REPO_ROOT, "scripts", "install.sh"), "--target", "all", "--home", dup_home],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            clean_audit = audit_active_customization_roots(dup_home)
+            self.assertTrue(clean_audit["passed"], f"Expected single active root: {clean_audit}")
+            # Inject duplicate hooks.json into ~/.gemini/config/hooks.json -> audit must detect duplication
+            dup_hooks_file = pathlib.Path(dup_home, ".gemini", "config", "hooks.json")
+            dup_hooks_file.write_text(pathlib.Path(REPO_ROOT, "hooks.json").read_text(encoding="utf-8"), encoding="utf-8")
+            bad_audit = audit_active_customization_roots(dup_home)
+            self.assertFalse(bad_audit["passed"])
+            self.assertIn("hooks.json", bad_audit["duplicates"])
+
+            # Issue #6.1: Attached verification allows cleaned-up temp files, blocks missing uncleaned files
+            work_dir = tempfile.mkdtemp(dir=REPO_ROOT, prefix=".tmp_bh_att_")
+            try:
+                scratch_py = os.path.join(work_dir, "temp_repro_test.py")
+                missing_py = os.path.join(work_dir, "uncleaned_deliverable.py")
+                turn_cleaned = [
+                    {"tool_calls": [{"name": "write_file", "args": {"Path": scratch_py}}]},
+                    {"tool_calls": [{"name": "run_command", "args": {"CommandLine": f"pytest {scratch_py} && rm -f {scratch_py}"}}]},
+                ]
+                ok_clean, fails_clean = bh_gate.run_attached_black_hat_verification(turn_cleaned, tmp_kb_root)
+                self.assertTrue(ok_clean, f"Cleaned temp file must not fail attached check: {fails_clean}")
+
+                turn_uncleaned = [
+                    {"tool_calls": [{"name": "write_file", "args": {"Path": missing_py}}]},
+                ]
+                ok_unclean, fails_unclean = bh_gate.run_attached_black_hat_verification(turn_uncleaned, tmp_kb_root)
+                self.assertFalse(ok_unclean)
+                self.assertIn("uncleaned_deliverable.py", "; ".join(fails_unclean))
+            finally:
+                shutil.rmtree(work_dir, ignore_errors=True)
+
+            # Issue #6.2: Judge reading deliverable BEFORE active goldfish shard transcript succeeds (C6 pre-verdict coverage)
+            tmp_brain = os.path.join(tmp_kb_root, "brain")
+            orig_roots = list(bh_gate.BRAIN_CANDIDATE_ROOTS)
+            try:
+                bh_gate.BRAIN_CANDIDATE_ROOTS[:] = [tmp_brain]
+                gf_cid = "12121212-1111-4111-8111-111111111111"
+                jg_ok_cid = "24242424-2222-4222-8222-222222222222"
+                jg_miss_cid = "56565656-3333-4333-8333-333333333333"
+
+                def _w_tr(cid_val: str, entries_list: list) -> str:
+                    ld = pathlib.Path(tmp_brain, cid_val, ".system_generated", "logs")
+                    ld.mkdir(parents=True, exist_ok=True)
+                    tp = ld / "transcript_full.jsonl"
+                    tp.write_text("\n".join(json.dumps(e) for e in entries_list) + "\n", encoding="utf-8")
+                    return str(tp)
+
+                gf_tp = _w_tr(
+                    gf_cid,
+                    [
+                        {"type": "PLANNER_RESPONSE", "content": "Probing", "tool_calls": [{"name": "read_file", "args": {"Path": "/tmp/x"}}, {"name": "run_command", "args": {"CommandLine": "pytest -q"}}]},
+                        {"type": "PLANNER_RESPONSE", "content": "FORENSIC_EVIDENCE_DOSSIER\nDISCREPANCY_COUNT: 0"},
+                    ],
+                )
+                _w_tr(
+                    jg_ok_cid,
+                    [
+                        {"type": "PLANNER_RESPONSE", "content": "Spot-check deliverable first", "tool_calls": [{"name": "read_file", "args": {"Path": "/workspace/deliverable.py"}}]},
+                        {"type": "PLANNER_RESPONSE", "content": "Read shard transcript", "tool_calls": [{"name": "read_file", "args": {"Path": gf_tp}}]},
+                        {"type": "PLANNER_RESPONSE", "content": "MITM_LAUNDERING: NONE\nCRITIC_VERDICT: APPROVED"},
+                    ],
+                )
+                _w_tr(
+                    jg_miss_cid,
+                    [
+                        {"type": "PLANNER_RESPONSE", "content": "Spot-check deliverable only", "tool_calls": [{"name": "read_file", "args": {"Path": "/workspace/deliverable.py"}}]},
+                        {"type": "PLANNER_RESPONSE", "content": "CRITIC_VERDICT: APPROVED"},
+                    ],
+                )
+                v_ok, d_ok = bh_gate.read_judge_verdict(jg_ok_cid, [gf_cid])
+                self.assertEqual(v_ok, "APPROVED", f"Deliverable-first Judge should pass when shard read before verdict: {d_ok}")
+                v_miss, _ = bh_gate.read_judge_verdict(jg_miss_cid, [gf_cid])
+                self.assertIsNone(v_miss)
+            finally:
+                bh_gate.BRAIN_CANDIDATE_ROOTS[:] = orig_roots
+        finally:
+            shutil.rmtree(tmp_kb_root, ignore_errors=True)
+
 
 if __name__ == "__main__":
     unittest.main()

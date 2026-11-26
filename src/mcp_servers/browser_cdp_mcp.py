@@ -19,10 +19,9 @@ sys.dont_write_bytecode = True
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _PARENT = os.path.dirname(_HERE)
 for _cand in (
-    _HERE,
     _PARENT,
-    os.path.join(_PARENT, "playwright_scraper"),
-    os.path.expanduser("~/.gemini/antigravity/bin/playwright_scraper"),
+    _HERE,
+    os.path.expanduser("~/.gemini/antigravity/bin"),
 ):
     if os.path.isdir(_cand) and _cand not in sys.path:
         sys.path.insert(0, _cand)
@@ -44,7 +43,7 @@ def _eager_tool():
 def audit_web_ui_geometry(url: str = "http://127.0.0.1:8080/", viewport_width: int = 1440, viewport_height: int = 900) -> str:
     """Run 5-invariant DOM/SVG geometry auditor (`issueCount == 0`) against a target URL."""
     try:
-        import audit_web_ui_geometry as geom
+        from playwright_scraper import audit_web_ui_geometry as geom
         if hasattr(geom, "audit_url"):
             return json.dumps(geom.audit_url(url, width=viewport_width, height=viewport_height), indent=2)
     except Exception:
@@ -64,7 +63,7 @@ def audit_web_ui_geometry(url: str = "http://127.0.0.1:8080/", viewport_width: i
 def cdp_shadow_dom_snapshot(selector: str = "#upload") -> str:
     """Return Shadow DOM collector script and React Fiber file-upload helper metadata."""
     try:
-        from cdp_navigator import SHADOW_DOM_COLLECTOR_JS, build_react_fiber_upload_js
+        from playwright_scraper.cdp_navigator import SHADOW_DOM_COLLECTOR_JS, build_react_fiber_upload_js
         sample_js = build_react_fiber_upload_js(selector, "sample.txt", "text/plain", "c2FtcGxl")
         return json.dumps(
             {

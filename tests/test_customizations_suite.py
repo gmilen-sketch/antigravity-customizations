@@ -280,8 +280,10 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
                 check=True,
             )
             self.assertIn("v1.5.0 installed successfully", res.stdout)
-            self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "hooks.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "antigravity-customizations", "plugin.json")))
+            self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "antigravity-customizations", "hooks.json")))
+            self.assertFalse(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "hooks.json")))
+            self.assertFalse(os.path.isfile(os.path.join(tmp_home, ".gemini", "antigravity", "hooks.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "agy-core-governance", "plugin.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".claude", "settings.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".cursor", "mcp.json")))
@@ -856,14 +858,14 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             self.assertIn("my-custom-audit-hook", merge_out["merged_hooks"])
             self.assertIn("my_custom_jira_mcp", merge_out["merged_mcp_servers"])
 
-            # Verify integrated files exist alongside the 7 suite primitives
+            # Verify integrated files exist without duplicating suite hooks/MCPs outside the plugin root
             self.assertTrue((rules_dir / "legacy-user-customizations.md").is_file())
             self.assertIn("My Pre-Existing Team AGENTS Rule", (rules_dir / "legacy-user-customizations.md").read_text(encoding="utf-8"))
             merged_hooks = json.loads((cfg_dir / "hooks.json").read_text(encoding="utf-8"))
-            self.assertIn("sentinel-policy-guard", merged_hooks)
+            self.assertNotIn("sentinel-policy-guard", merged_hooks)
             self.assertIn("my-custom-audit-hook", merged_hooks)
             merged_mcps = json.loads((cfg_dir / "mcp_config.json").read_text(encoding="utf-8"))["mcpServers"]
-            self.assertIn("autonomy_engine", merged_mcps)
+            self.assertNotIn("autonomy_engine", merged_mcps)
             self.assertIn("my_custom_jira_mcp", merged_mcps)
         finally:
             shutil.rmtree(tmp_home, ignore_errors=True)

@@ -181,6 +181,77 @@ def extract_negated_terms(text: str) -> Set[str]:
     return negated
 
 
+_WRAPPER_STRIP_RE = re.compile(
+    r"(?is)<(CONTEXT_SUMMARY|ADDITIONAL_METADATA|USER_SETTINGS_CHANGE|SYSTEM_MESSAGE|EPHEMERAL_MESSAGE)\b[^>]*>.*?(?:</\1\s*>|\Z)"
+)
+
+
+def _strip_injected_wrappers(raw: str) -> str:
+    if not raw:
+        return ""
+    cleaned = _WRAPPER_STRIP_RE.sub("", raw)
+    return re.sub(r"(?i)</?USER_REQUEST\b[^>]*>", "", cleaned).strip()
+
+
+def _word_boundary_match(keyword: str, text_lower: str) -> bool:
+    """Matches keywords >= 3 chars on strict lexical boundaries to prevent substring bleed."""
+    kw = (keyword or "").strip().lower()
+    if len(kw) < 3 or not text_lower:
+        return False
+    left = r"\b" if kw[0].isalnum() or kw[0] == "_" else r"(?<!\w)"
+    right = r"\b" if kw[-1].isalnum() or kw[-1] == "_" else r"(?!\w)"
+    return bool(re.search(left + re.escape(kw) + right, text_lower))
+
+
+def _node_in_workspace_scope(
+    node: Dict[str, Any],
+    text_lower: str,
+    cwd: str = "",
+    env: Optional[Dict[str, str]] = None,
+) -> bool:
+    """Filters workspace-scoped or domain-restricted KG nodes unless explicitly referenced."""
+    props = node.get("properties", {}) if isinstance(node.get("properties"), dict) else {}
+    orig_id = str(node.get("id", "")).strip().lower()
+    nid_body = orig_id.split(":", 1)[1] if ":" in orig_id else orig_id
+    explicit_ref = bool(
+        (orig_id and orig_id in text_lower)
+        or (len(nid_body) >= 4 and _word_boundary_match(nid_body.replace("_", " "), text_lower))
+        or (len(nid_body) >= 4 and _word_boundary_match(nid_body, text_lower))
+    )
+    if explicit_ref:
+        return True
+
+    env_map = env if env is not None else os.environ
+    node_domain = str(
+        props.get("domain") or node.get("domain") or node.get("type") or orig_id.split(":", 1)[0]
+    ).strip().lower()
+
+    allowed_raw = str(env_map.get("KG_ALLOWED_DOMAINS") or "").strip()
+    if allowed_raw:
+        allowed = {d.strip().lower() for d in allowed_raw.split(",") if d.strip()}
+        if allowed and node_domain not in allowed:
+            return False
+
+    excluded_raw = str(env_map.get("KG_EXCLUDED_DOMAINS") or "").strip()
+    if excluded_raw:
+        excluded = {d.strip().lower() for d in excluded_raw.split(",") if d.strip()}
+        if node_domain and node_domain in excluded:
+            return False
+
+    ws_scope = props.get("workspaces") or props.get("workspace_scope") or node.get("workspaces")
+    if ws_scope:
+        scopes = [ws_scope] if isinstance(ws_scope, str) else list(ws_scope) if isinstance(ws_scope, list) else []
+        norm_scopes = [str(s).strip().lower() for s in scopes if str(s).strip()]
+        if norm_scopes:
+            if not cwd:
+                return False
+            cwd_norm = os.path.normpath(cwd).lower()
+            cwd_base = os.path.basename(cwd_norm)
+            if not any(sc == cwd_base or sc in cwd_norm.split(os.sep) or cwd_norm.endswith("/" + sc) for sc in norm_scopes):
+                return False
+    return True
+
+
 def extract_recent_inputs(transcript_path: str, max_turns: int = 3) -> List[str]:
     if not transcript_path or not os.path.exists(transcript_path):
         return []
@@ -192,14 +263,9 @@ def extract_recent_inputs(transcript_path: str, max_turns: int = 3) -> List[str]
                     try:
                         data = json.loads(line)
                         if data.get("type") == "USER_INPUT":
-                            content = str(data.get("content") or "")
-                            if content:
-                                content = re.sub(r"<CONTEXT_SUMMARY>[\s\S]*?</CONTEXT_SUMMARY>", "", content)
-                                content = re.sub(r"<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>", "", content)
-                                content = re.sub(r"<SYSTEM_MESSAGE>[\s\S]*?</SYSTEM_MESSAGE>", "", content)
-                                content = re.sub(r"</?USER_REQUEST>", "", content).strip()
-                                if content and not content.startswith("Error: The stream was interrupted"):
-                                    recent_inputs.append(content)
+                            content = _strip_injected_wrappers(str(data.get("content") or ""))
+                            if content and not content.startswith("Error: The stream was interrupted"):
+                                recent_inputs.append(content)
                     except Exception:
                         pass
     except Exception:
@@ -249,7 +315,13 @@ def _build_1hop_maps(kg_data: dict) -> Tuple[dict, dict]:
     return adj_rels, adj_neighbors
 
 
-def resolve_hybrid_entities(text: str, kg_data: Dict[str, Any], use_alias_map: bool = True) -> List[Dict[str, Any]]:
+def resolve_hybrid_entities(
+    text: str,
+    kg_data: Dict[str, Any],
+    use_alias_map: bool = True,
+    cwd: str = "",
+    env: Optional[Dict[str, str]] = None,
+) -> List[Dict[str, Any]]:
     if not text or not kg_data:
         return []
     text_lower = text.lower()
@@ -269,10 +341,13 @@ def resolve_hybrid_entities(text: str, kg_data: Dict[str, Any], use_alias_map: b
         if isinstance(n, dict)
         and not str(n.get("id", "")).startswith("okf:")
         and not (n.get("properties") or {}).get("stub")
+        and _node_in_workspace_scope(n, text_lower, cwd=cwd, env=env)
     ]
     okf_nodes = [
         n for n in all_nodes
-        if isinstance(n, dict) and str(n.get("id", "")).startswith("okf:")
+        if isinstance(n, dict)
+        and str(n.get("id", "")).startswith("okf:")
+        and _node_in_workspace_scope(n, text_lower, cwd=cwd, env=env)
     ]
     adj_rels, adj_neighbors = _build_1hop_maps(kg_data)
 
@@ -306,8 +381,8 @@ def resolve_hybrid_entities(text: str, kg_data: Dict[str, Any], use_alias_map: b
             if isinstance(aliases, list):
                 if any(
                     isinstance(a, str)
-                    and a.lower() not in negated_terms
-                    and re.search(r"\b" + re.escape(a.lower()) + r"\b", text_lower)
+                    and a.strip().lower() not in negated_terms
+                    and _word_boundary_match(a, text_lower)
                     for a in aliases
                 ):
                     score += 40
@@ -321,7 +396,7 @@ def resolve_hybrid_entities(text: str, kg_data: Dict[str, Any], use_alias_map: b
                 score += 10
 
         if score >= 25:
-            if nid.startswith(("doc:", "infra:", "model:", "mcp:", "workload:", "project:", "skill:")):
+            if nid.startswith(("doc:", "infra:", "model:", "mcp:", "workload:", "project:", "proj:", "skill:")):
                 score += 20
             elif nid.startswith("task:"):
                 score += 10
@@ -390,7 +465,9 @@ def resolve_hybrid_entities(text: str, kg_data: Dict[str, Any], use_alias_map: b
         dkws = list(props.get("domain_keywords", [])) + list(props.get("tags", [])) + list(node.get("aliases") or [])
         kw_hits = sum(
             1 for kw in dkws
-            if isinstance(kw, str) and kw.lower() not in negated_terms and kw.lower() in text_lower
+            if isinstance(kw, str)
+            and kw.strip().lower() not in negated_terms
+            and _word_boundary_match(kw, text_lower)
         )
         if kw_hits > 0:
             trust = _okf_trust_summary(props)
@@ -431,7 +508,12 @@ def resolve_hybrid_entities(text: str, kg_data: Dict[str, Any], use_alias_map: b
 
 
 def resolve_hybrid_entities_pinned_and_delta(
-    transcript_path: str, recent_inputs: List[str], kg_data: Dict[str, Any], use_alias_map: bool = True
+    transcript_path: str,
+    recent_inputs: List[str],
+    kg_data: Dict[str, Any],
+    use_alias_map: bool = True,
+    cwd: str = "",
+    env: Optional[Dict[str, str]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     if not recent_inputs or not kg_data:
         return [], []
@@ -455,7 +537,9 @@ def resolve_hybrid_entities_pinned_and_delta(
 
     if pinned_entities is None:
         turn1_text = recent_inputs[0]
-        pinned_entities = resolve_hybrid_entities(turn1_text, kg_data, use_alias_map=use_alias_map)
+        pinned_entities = resolve_hybrid_entities(
+            turn1_text, kg_data, use_alias_map=use_alias_map, cwd=cwd, env=env
+        )
         pinned_entities.sort(key=lambda e: str(e.get("id", "")))
         if cid != "default" and use_alias_map:
             try:
@@ -468,7 +552,9 @@ def resolve_hybrid_entities_pinned_and_delta(
     delta_entities = []
     if len(recent_inputs) > 1:
         latest_text = select_entity_query_text(recent_inputs)
-        current_entities = resolve_hybrid_entities(latest_text, kg_data, use_alias_map=use_alias_map)
+        current_entities = resolve_hybrid_entities(
+            latest_text, kg_data, use_alias_map=use_alias_map, cwd=cwd, env=env
+        )
         for ent in current_entities:
             if ent.get("id") not in pinned_ids:
                 delta_entities.append(ent)
@@ -545,7 +631,7 @@ def resolve_target_skills(text: str) -> List[Tuple[str, str]]:
         kws = extract_skill_frontmatter_triggers(sname)
         score = 0
         for kw in kws:
-            if kw in text_lower or re.search(r"\b" + re.escape(kw) + r"\b", text_lower):
+            if _word_boundary_match(kw, text_lower):
                 score += 2 if " " in kw else 1
         if score > 0:
             for sdir in SKILL_DIRS:
@@ -1006,7 +1092,11 @@ def run_pre_invocation_grounding(
     clean_prompt = strip_canary_headers(prompt_text or "")
     mode_info = classify_execution_mode(clean_prompt, cwd=cwd)
     kg_data = load_kg()
-    pinned_entities = resolve_hybrid_entities(clean_prompt, kg_data, use_alias_map=True) if clean_prompt and kg_data else []
+    pinned_entities = (
+        resolve_hybrid_entities(clean_prompt, kg_data, use_alias_map=True, cwd=cwd)
+        if clean_prompt and kg_data
+        else []
+    )
     for ent in pinned_entities:
         props = ent.setdefault("properties", {})
         c_score = props.get("curation_score", 0.85)
@@ -1077,10 +1167,7 @@ def main() -> None:
             pass
 
     recent_inputs = extract_recent_inputs(transcript_path, max_turns=3)
-    direct_prompt = str(payload.get("prompt") or payload.get("user_prompt") or "").strip()
-    if direct_prompt:
-        direct_prompt = re.sub(r"<ADDITIONAL_METADATA>[\s\S]*?</ADDITIONAL_METADATA>", "", direct_prompt)
-        direct_prompt = re.sub(r"<SYSTEM_MESSAGE>[\s\S]*?</SYSTEM_MESSAGE>", "", direct_prompt).strip()
+    direct_prompt = _strip_injected_wrappers(str(payload.get("prompt") or payload.get("user_prompt") or ""))
     if direct_prompt and direct_prompt not in recent_inputs:
         recent_inputs.append(direct_prompt)
 
@@ -1096,7 +1183,7 @@ def main() -> None:
 
     cached_turn = _load_per_turn_kg_cache(root_conversation_id, len(recent_inputs), context_text)
     if cached_turn is not None:
-        print(json.dumps(cached_turn))
+        print(json.dumps({}))
         return
 
     msg_lines: List[str] = []
@@ -1116,7 +1203,7 @@ def main() -> None:
 
     kg_data = load_kg()
     pinned_entities, delta_entities = resolve_hybrid_entities_pinned_and_delta(
-        transcript_path, recent_inputs, kg_data
+        transcript_path, recent_inputs, kg_data, cwd=cwd
     )
     matched_entities = pinned_entities + delta_entities
     matched_skills = resolve_target_skills(context_text)
