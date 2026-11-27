@@ -1,4 +1,4 @@
-# Google Cloud Enterprise Workspace & Architecture Governance Rules (v1.5.0 Clean-Room Edition)
+# Google Cloud Enterprise Workspace & Architecture Governance Rules (v1.5.1 Clean-Room Edition)
 
 ## 1. Cloud Architecture, FinOps & Data Telemetry Governance
 - **Six-Pillar Cloud Architecture Scope**: Address all relevant enterprise cloud pillars when designing solutions (AI/ML, Data & Analytics, Application Modernization, Security & Zero Trust, Multicloud/Hybrid, and Data Sovereignty) using weighted Six Thinking Hats trade-off matrices before major architectural changes.

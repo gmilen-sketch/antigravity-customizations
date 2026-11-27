@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1] - 2026-11-27
+
+### Fixed
+- **Stop Gate & Subagent Policy Hardening (Issues #2, #6)**: Enforced `commandExecutionPolicy: off` across `agents/black-hat-judge/agent.md` and `.claude/agents/black-hat-judge.md` (`{"off", "auto", "eager"}` enum checks), hardened `is_mutating_command()` (heredoc/quote/FD/scratch stripping + inline-Python durable write detection), tracked chronological temp-file deletions in `run_attached_black_hat_verification()`, replaced rigid `read_paths[0]` ordering in `read_judge_verdict()` with pre-verdict `C6-Multi`/`C6-Holistic` enforcement, and added fail-closed post-wave `black-hat-critic` fallback.
+- **Steer Harvester, Anti-Overfitting Gate & Populated `kb/` Discovery (Issue #3)**: Stripped closed/truncated conversation wrappers (`<CONTEXT_SUMMARY>`, `<ADDITIONAL_METADATA>`, `<USER_SETTINGS_CHANGE>`, `<SYSTEM_MESSAGE>`, `<EPHEMERAL_MESSAGE>`) and unwrapped `<USER_REQUEST>` in `resilient_steer_harvester.py` with `/dev/shm`-cached classifier fallback, expanded `M2_WORKSTATION_PATH_LEAK` and `M6_GOVERNANCE_BYPASS` plus `M9_NON_ACTIONABLE_PLATITUDE` in `anti_overfitting_gate.py`, and resolved populated `~/.gemini/antigravity/kb` over empty skeleton `kb/` in `dreaming_engine.py`.
+- **Knowledge Graph PreInvocation Precision, Warm-Cache Counts & `INDEX.md` Parity (Issues #4, #5)**: Enforced strict lexical word boundaries (`len >= 3`), workspace/domain scoping, `"proj:"` prefix boost, and same-turn cache-hit deduplication in `kg_pre_invocation_hook.py`, added singleton mtime reload in `kg_engine.py`, exposed `nodes_count`/`edges_count` in `kg_serving_cache.py`, and accepted `kb/index.md`, `kb/INDEX.md`, or parent `INDEX.md` in `validate_okf.py` and `okf_knowledge_compiler.py`.
+- **Single Canonical Hook Root, MCP Namespace Safety & Clean-Room Scanner Hygiene (Issue #5)**: Made `--plugin-only` the default canonical active root in `scripts/install.sh` with `prune_duplicate_standalone_mirrors()`, `audit_active_customization_roots()`, and `9_single_canonical_active_root` verification, moved Cursor assets under `~/.cursor/`, removed `src/playwright_scraper` `sys.path` shadowing in `browser_cdp_mcp.py`, and hardened clean-room scanner/test regex patterns (`37/37` tests passing, `9/9` install checks passing, `28/28` benchmark self-tests passing).
+
 ## [1.5.0] - 2026-11-10
 
 ### Added

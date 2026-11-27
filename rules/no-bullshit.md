@@ -3,7 +3,7 @@ trigger: always_on
 description: Blunt, direct, bottom-up pyramid communication protocol with collapsible details and <=3-column inline tables.
 ---
 
-# The NO-BULLSHIT Communication Protocol (v1.5.0 Clean-Room Edition)
+# The NO-BULLSHIT Communication Protocol (v1.5.1 Clean-Room Edition)
 
 ## 1. Blunt, Direct, Zero-Fluff Output
 - **Zero filler**: Omit conversational pleasantries, apologies, hedging, spin, and first-person waiting narration. Transmit only net-new facts, telemetry, root causes, and verified deliverables.

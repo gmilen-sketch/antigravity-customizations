@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Unified Plugin + Host-Companion Reconciler (`lazy_plugin_bootstrap.py` v1.5.0)
+Unified Plugin + Host-Companion Reconciler (`lazy_plugin_bootstrap.py` v1.5.1)
 for the Customer-Facing Antigravity Customizations Suite.
 
 Triggered automatically in two ways (Single Install / Update Flow):
@@ -71,7 +71,7 @@ def _read_plugin_version(repo_root: pathlib.Path) -> str:
     ver_file = repo_root / "VERSION"
     if ver_file.is_file():
         return ver_file.read_text(encoding="utf-8").strip()
-    return "1.5.0"
+    return "1.5.1"
 
 
 def is_sandbox_or_bundled_nondev_host(home_dir: str) -> bool:
