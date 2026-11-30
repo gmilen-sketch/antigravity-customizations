@@ -143,7 +143,7 @@ def _parse_bq_rows(data: dict) -> tuple[list[str], list[dict]]:
 
 
 @_eager_tool()
-def discover_billing_export_tables(project_id: str = "") -> str:
+def discover_billing(project_id: str = "") -> str:
     """Discover BigQuery datasets and Cloud Billing export tables in the target GCP project."""
     proj = project_id or _default_project()
     tok = _adc_token()
@@ -191,7 +191,7 @@ def discover_billing_export_tables(project_id: str = "") -> str:
 
 
 @_eager_tool()
-def query_cloud_monitoring(
+def query_monitoring(
     project_id: str = "",
     metric_type: str = "compute.googleapis.com/instance/cpu/utilization",
     minutes: int = 15,
@@ -246,7 +246,7 @@ def query_cloud_monitoring(
 
 
 @_eager_tool()
-def query_bigquery_billing(sql_query: str = "SELECT 1 AS health_check", project_id: str = "") -> str:
+def query_bq_billing(sql_query: str = "SELECT 1 AS health_check", project_id: str = "") -> str:
     """Execute a read-only BigQuery Standard SQL query and return parsed schema columns and row dictionaries."""
     proj = project_id or _default_project()
     tok = _adc_token()
@@ -292,6 +292,12 @@ def query_bigquery_billing(sql_query: str = "SELECT 1 AS health_check", project_
         )
     except Exception as exc:
         return json.dumps({"project_id": proj, "status": "QUERY_ERROR", "error": str(exc)}, indent=2)
+
+
+# Backward-compatible Python aliases for internal callers
+discover_billing_export_tables = discover_billing
+query_cloud_monitoring = query_monitoring
+query_bigquery_billing = query_bq_billing
 
 
 if __name__ == "__main__":

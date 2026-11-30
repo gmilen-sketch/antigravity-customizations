@@ -1,4 +1,4 @@
-# Architecture — Antigravity Customizations Suite (v1.5.2)
+# Architecture — Antigravity Customizations Suite (v1.5.3)
 
 ## 1. Design Philosophy: Pure Customizations, Zero Server Infrastructure
 
@@ -9,9 +9,9 @@ Unlike `antigravity-web-hub` (which bundles the self-hosted Web IDE reverse prox
 | Feature | Antigravity (`agy` & 2.29+) | Claude Code (`claude`) | Cursor / Windsurf / Cloud Code |
 | :--- | :--- | :--- | :--- |
 | **Manifest Entrypoint** | [plugin.json](plugin.json), [hooks.json](hooks.json) | [CLAUDE.md](CLAUDE.md), [.claude/settings.json](.claude/settings.json) | [AGENTS.md](AGENTS.md), [.cursorrules](.cursorrules), [.mcp.json](.mcp.json) |
-| **Pre-Turn Grounding** | `PreInvocation` ([kg_pre_invocation](src/hooks/kg_pre_invocation_hook.py) `HookSystemMessage`) | `UserPromptSubmit` ([adapter](src/hooks/multi_harness_hook_adapter.py)) | MCP `query_knowledge_graph` |
+| **Pre-Turn Grounding** | `PreInvocation` ([kg_pre_invocation](src/hooks/kg_pre_invocation_hook.py) `HookSystemMessage`) | `UserPromptSubmit` ([adapter](src/hooks/multi_harness_hook_adapter.py)) | MCP `query_kg` |
 | **In-Progress UX Holdback** | `PostInvocation` ([ux_hook](src/hooks/black_hat_in_progress_ux_hook.py)) | [adapter](src/hooks/multi_harness_hook_adapter.py) | Native Markdown alert cards |
-| **Pre-Tool Safety Gate** | `PreToolUse` ([sentinel_dispatch](src/hooks/sentinel_dispatch.py) `force_ask` + `GOLDFISH-RO-1`) | `PreToolUse` ([adapter](src/hooks/multi_harness_hook_adapter.py)) | MCP `verify_quality_circuit_breakers` |
+| **Pre-Tool Safety Gate** | `PreToolUse` ([sentinel_dispatch](src/hooks/sentinel_dispatch.py) `force_ask` + `GOLDFISH-RO-1`) | `PreToolUse` ([adapter](src/hooks/multi_harness_hook_adapter.py)) | MCP `verify_breakers` |
 | **Adversarial Stop Gate** | `Stop` ([black_hat_gate](src/hooks/agent_stop_black_hat_gate.py) `v4.18` `K=1..3` shards) | `Stop` ([adapter](src/hooks/multi_harness_hook_adapter.py)) | [Goldfish](.claude/agents/black-hat-goldfish.md) & [Judge](.claude/agents/black-hat-judge.md) |
 | **20 PD-Q Skills** | [skills/](skills/) & [skills.json](skills.json) | [.claude/commands/](.claude/commands/) (`/<name>`) | `.agents/skills/<name>/SKILL.md` |
 | **5 Custom Subagents** | [agents/](agents/) (`preloadSkills` + `hooks.json`) | [.claude/agents/](.claude/agents/) | `.agents/agents/<name>/agent.md` |

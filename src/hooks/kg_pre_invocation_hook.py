@@ -1167,7 +1167,9 @@ def main() -> None:
             pass
 
     recent_inputs = extract_recent_inputs(transcript_path, max_turns=3)
-    direct_prompt = _strip_injected_wrappers(str(payload.get("prompt") or payload.get("user_prompt") or ""))
+    direct_prompt = _strip_injected_wrappers(
+        str(payload.get("prompt") or payload.get("user_prompt") or payload.get("lastUserInput") or "")
+    )
     if direct_prompt and direct_prompt not in recent_inputs:
         recent_inputs.append(direct_prompt)
 

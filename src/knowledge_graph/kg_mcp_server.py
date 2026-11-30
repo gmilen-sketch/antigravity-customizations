@@ -17,14 +17,14 @@ EAGER_TOOL_META = {"antigravity/alwaysLoad": True}
 mcp = FastMCP("knowledge_graph")
 
 @mcp.tool()
-def kg_search_entities(query: str, limit: int = 10) -> str:
+def search_entities(query: str, limit: int = 10) -> str:
     """Search for entities or concepts stored in the long-term knowledge graph memory."""
     engine = get_kg_engine()
     results = engine.search_nodes(query, limit=limit)
     return json.dumps(results, indent=2)
 
 @mcp.tool()
-def kg_get_subgraph_context(target_id: str, max_hops: int = 2) -> str:
+def get_subgraph(target_id: str, max_hops: int = 2) -> str:
     """Retrieve an ultra-compact prompt-ready context block for a target entity or concept."""
     engine = get_kg_engine()
     return engine.get_subgraph_context(target_id, max_hops=max_hops)
@@ -42,6 +42,11 @@ def kg_upsert_edge(source: str, target: str, relation: str = "relates_to", weigh
     engine = get_kg_engine()
     edge = engine.upsert_edge(source, target, relation, weight)
     return f"Successfully linked '{source}' --({relation})--> '{target}'."
+
+
+# Backward-compatible Python aliases for internal callers
+kg_search_entities = search_entities
+kg_get_subgraph_context = get_subgraph
 
 if __name__ == "__main__":
     mcp.run(transport="stdio")

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Role: Universal Multi-Harness Hook Adapter (v1.5.2 Clean-Room Edition).
+Role: Universal Multi-Harness Hook Adapter (v1.5.3 Clean-Room Edition).
 Purpose: Bridges Antigravity CLI (`agy`) / Antigravity Core 2.36+ (`PreInvocation`, `PostInvocation`,
   `PreToolUse`, `Stop`) and non-Google harnesses such as Claude Code (`UserPromptSubmit`,
   `PreToolUse`, `Stop`), Cursor, Windsurf, and Cloud Code to the 4 core autonomy hooks:
@@ -44,7 +44,16 @@ ANTIGRAVITY_ALLOWED_RESULT_KEYS = {
     "PreInvocation": frozenset({"injectSteps", "terminationBehavior"}),
     "PostInvocation": frozenset({"injectSteps", "terminationBehavior"}),
     "Stop": frozenset({"decision", "reason"}),
+    "SessionStart": frozenset({"injectSteps"}),
 }
+ANTIGRAVITY_PRE_TOOL_DECISIONS = frozenset({
+    "allow",
+    "deny",
+    "ask",
+    "force_ask",
+    "deny_unless_prior_grant",
+    "auto_approve",
+})
 
 _CLAUDE_ENV_VARS = (
     "CLAUDE_PROJECT_DIR",
@@ -205,7 +214,10 @@ def adapt_pre_tool_use(raw_payload: Dict[str, Any], harness: Optional[str] = Non
             out["hookSpecificOutput"]["permissionDecisionReason"] = reason
         return out
 
-    agy_out: Dict[str, Any] = {"decision": decision}
+    agy_decision = "deny" if decision == "block" else decision
+    if agy_decision not in ANTIGRAVITY_PRE_TOOL_DECISIONS:
+        agy_decision = "deny"
+    agy_out: Dict[str, Any] = {"decision": agy_decision}
     if isinstance(res.get("overwrite"), dict):
         agy_out["overwrite"] = res["overwrite"]
     if isinstance(res.get("permissionOverrides"), list):

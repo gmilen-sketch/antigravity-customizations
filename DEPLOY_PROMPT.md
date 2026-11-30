@@ -1,4 +1,4 @@
-# Copy-Paste Agent Deployment Prompts (`v1.5.2`)
+# Copy-Paste Agent Deployment Prompts (`v1.5.3`)
 
 Copy and paste any of the prompts below directly into **Antigravity 2.0 IDE**, **Antigravity Web Hub**, **Antigravity CLI (`agy`)**, **Claude Code (`claude`)**, **Cursor**, **Windsurf**, or **Google Cloud Code**. Your agent will autonomously back up any pre-existing user customizations, clone and install all 7 customization primitives, run the full clean-room verification suite, review how your backed-up customizations can be integrated alongside the deployed suite, and output a 3-column readiness scorecard.
 
@@ -6,10 +6,10 @@ Copy and paste any of the prompts below directly into **Antigravity 2.0 IDE**, *
 
 ## 🚀 Prompt 1: Full Zero-Touch Deployment, Pre-Existing Backup & Integration Review (Recommended)
 
-Paste this prompt into a fresh or existing agent session to deploy the complete **Antigravity Customizations Suite (`v1.5.2`)** while safely backing up and reviewing any prior customizations:
+Paste this prompt into a fresh or existing agent session to deploy the complete **Antigravity Customizations Suite (`v1.5.3`)** while safely backing up and reviewing any prior customizations:
 
 ```text
-Deploy and verify the Antigravity Customizations Suite (v1.5.2) in this environment,
+Deploy and verify the Antigravity Customizations Suite (v1.5.3) in this environment,
 safely backing up and reviewing any pre-existing user customizations, by executing
 these exact steps without interactive prompts:
 
@@ -55,7 +55,7 @@ these exact steps without interactive prompts:
      python3 -B "$HOME/antigravity-customizations/src/hooks/lazy_plugin_bootstrap.py" \
        --merge-legacy --home "$HOME"
      to non-destructively integrate custom rules (`legacy-user-customizations.md`),
-     custom hooks, and custom MCP servers alongside the v1.5.2 suite.
+     custom hooks, and custom MCP servers alongside the v1.5.3 suite.
 
 7. Report a 3-column Markdown table (`Target | Behavior & Outcome | Status`)
    confirming all 7 customization primitives, pre-existing customization backup
@@ -66,7 +66,7 @@ these exact steps without interactive prompts:
 
 ## 🔄 Prompt 2: One-Step Integration of Backed-Up User Customizations (`--merge-legacy`)
 
-If **Prompt 1** detected pre-existing customizations in `LEGACY_CUSTOMIZATIONS_REVIEW.md` (`discovered_count > 0`), paste this prompt to automatically merge them alongside the deployed `v1.5.2` suite without overwriting any of the 7 core primitives:
+If **Prompt 1** detected pre-existing customizations in `LEGACY_CUSTOMIZATIONS_REVIEW.md` (`discovered_count > 0`), paste this prompt to automatically merge them alongside the deployed `v1.5.3` suite without overwriting any of the 7 core primitives:
 
 ```text
 Run:
@@ -119,7 +119,7 @@ When **Prompt 1** completes, your agent will output a verification summary match
 | Target | Behavior & Outcome | Status |
 | :--- | :--- | :--- |
 | **Legacy Backup & Review** | Prior rules, skills, subagents, hooks, and MCPs backed up & reviewed in `LEGACY_CUSTOMIZATIONS_REVIEW.md` | ✅ |
-| [**plugin.json**](plugin.json) & [**plugins/**](plugins/) | Root `v1.5.2` plugin, `enterprise_architect` bundle, and 4 modular domain packs installed | ✅ |
+| [**plugin.json**](plugin.json) & [**plugins/**](plugins/) | Root `v1.5.3` plugin, `enterprise_architect` bundle, and 4 modular domain packs installed | ✅ |
 | [**knowledge_graph.seed.json**](resources/knowledge_graph.seed.json) | Empty Bitemporal Knowledge Graph (`OKF v0.2`) skeleton initialized (`0` pre-loaded nodes, `0` edges, `< 1 ms` warm cache) | ✅ |
 | [**skills.json**](skills.json) (`20` Skills) | `7` Tier-1 always-on skills (`-58%` token drop) + `13` Tier-2 dynamic skills active | ✅ |
 | [**agents.json**](agents.json) (`5` Subagents) | Goldfish, Judge, Critic, Dreaming Reasoner, and Workspace Housekeeper subagents ready | ✅ |

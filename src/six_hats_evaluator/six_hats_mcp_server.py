@@ -23,9 +23,13 @@ EAGER_TOOL_META = {"antigravity/alwaysLoad": True}
 mcp = FastMCP("six_hats_evaluator_mcp")
 
 @mcp.tool()
-def evaluate_architecture_six_hats(topic: str, context: str = "") -> str:
+def eval_six_hats(topic: str, context: str = "") -> str:
     """Generates a comprehensive 360-degree Six Thinking Hats audit template to pressure-test code, API designs, or architectures."""
     return format_six_hats_prompt(topic, context)
+
+
+# Backward-compatible Python alias for internal callers
+evaluate_architecture_six_hats = eval_six_hats
 
 if __name__ == "__main__":
     mcp.run()

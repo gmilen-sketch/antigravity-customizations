@@ -17,7 +17,7 @@ const ADC_PATH = path.join(os.homedir(), ".config/gcloud/application_default_cre
 
 const TOOL_SPECS = [
   {
-    name: "gmail_list_messages",
+    name: "gmail_list_msgs",
     _meta: { "antigravity/alwaysLoad": true },
     description: "List recent messages from the user's Gmail inbox.",
     inputSchema: {
@@ -43,7 +43,7 @@ const TOOL_SPECS = [
     },
   },
   {
-    name: "calendar_list_events",
+    name: "calendar_list",
     _meta: { "antigravity/alwaysLoad": true },
     description: "List upcoming events from the user's primary Google Calendar.",
     inputSchema: {
@@ -54,7 +54,7 @@ const TOOL_SPECS = [
     },
   },
   {
-    name: "calendar_create_event",
+    name: "calendar_create",
     _meta: { "antigravity/alwaysLoad": true },
     description: "Create a new event in the user's primary Google Calendar.",
     inputSchema: {
@@ -80,7 +80,7 @@ const TOOL_SPECS = [
     },
   },
   {
-    name: "sheets_create_spreadsheet",
+    name: "sheets_create",
     _meta: { "antigravity/alwaysLoad": true },
     description: "Create a new Google Spreadsheet.",
     inputSchema: {
@@ -202,6 +202,7 @@ async function executeWorkspaceToolRest(name, args = {}) {
       "Content-Type": "application/json",
     };
     switch (name) {
+      case "gmail_list_msgs":
       case "gmail_list_messages": {
         const qs = new URLSearchParams({ maxResults: String(args.maxResults || 10) });
         if (args.q) qs.set("q", String(args.q));
@@ -233,6 +234,7 @@ async function executeWorkspaceToolRest(name, args = {}) {
         );
         return { content: [{ type: "text", text: `Email sent successfully. Message ID: ${res.id}` }] };
       }
+      case "calendar_list":
       case "calendar_list_events": {
         const qs = new URLSearchParams({
           timeMin: new Date().toISOString(),
@@ -253,6 +255,7 @@ async function executeWorkspaceToolRest(name, args = {}) {
         }));
         return { content: [{ type: "text", text: JSON.stringify(items, null, 2) }] };
       }
+      case "calendar_create":
       case "calendar_create_event": {
         const res = await httpsJsonRequest(
           "https://www.googleapis.com/calendar/v3/calendars/primary/events",
@@ -279,6 +282,7 @@ async function executeWorkspaceToolRest(name, args = {}) {
         );
         return { content: [{ type: "text", text: JSON.stringify(res.files || [], null, 2) }] };
       }
+      case "sheets_create":
       case "sheets_create_spreadsheet": {
         const res = await httpsJsonRequest(
           "https://sheets.googleapis.com/v4/spreadsheets",
@@ -310,7 +314,7 @@ async function handleJsonRpc(msg) {
       result: {
         protocolVersion: params.protocolVersion || "2024-11-05",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "google-workspace-mcp", version: "1.5.2" },
+        serverInfo: { name: "google-workspace-mcp", version: "1.5.3" },
       },
     };
   }
@@ -362,7 +366,7 @@ function startStdlibStdioServer() {
     const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
     const { CallToolRequestSchema, ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
     const server = new Server(
-      { name: "google-workspace-mcp", version: "1.5.2" },
+      { name: "google-workspace-mcp", version: "1.5.3" },
       { capabilities: { tools: {} } }
     );
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_SPECS }));

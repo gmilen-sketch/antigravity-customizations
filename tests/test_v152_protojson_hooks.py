@@ -12,6 +12,7 @@ How It Is Used: Executed via `PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest d
 import json
 import os
 import pathlib
+import re
 import shutil
 import subprocess
 import sys
@@ -265,6 +266,170 @@ class TestV152ProtojsonHooks(unittest.TestCase):
             self.assertIn("elapsed_ms", cli_out)
         finally:
             shutil.rmtree(tmp_home, ignore_errors=True)
+
+    def test_40_mcp_tool_names_strict_64char_limit_root_and_packs(self):
+        """Verifies every MCP tool across root and all 4 modular packs satisfies ^[a-zA-Z0-9_-]{1,64}$ under mcp_<plugin>_<server>_<tool>."""
+        tool_re = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
+        rpc_input = (
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "audit", "version": "1.5.3"}}}) + "\n"
+            + json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n"
+            + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
+        )
+        root_path = pathlib.Path(REPO_ROOT)
+        plugin_configs = [(json.loads((root_path / "plugin.json").read_text(encoding="utf-8"))["name"], root_path, root_path / "mcp_config.json")]
+        for pdir in sorted((root_path / "plugins").iterdir()):
+            if pdir.is_dir() and (pdir / "mcp_config.json").is_file():
+                pname = json.loads((pdir / "plugin.json").read_text(encoding="utf-8"))["name"]
+                plugin_configs.append((pname, pdir, pdir / "mcp_config.json"))
+
+        self.assertEqual(len(plugin_configs), 5, "Expected root plugin + 4 modular packs")
+        checked_root_tools = 0
+        checked_pack_tools = 0
+        max_full_len = 0
+        env = {**self._clean_agy_env(), "PYTHONDONTWRITEBYTECODE": "1"}
+
+        for plugin_name, plugin_root, mcfg_path in plugin_configs:
+            servers = json.loads(mcfg_path.read_text(encoding="utf-8"))["mcpServers"]
+            for srv_name, scfg in servers.items():
+                cmd = [scfg["command"]] + [
+                    a.replace("${PLUGIN_ROOT}", str(plugin_root)).replace("${PLUGIN_DATA}", "/tmp/agy_test_data")
+                    for a in scfg.get("args", [])
+                ]
+                proc = subprocess.run(
+                    cmd,
+                    cwd=str(plugin_root),
+                    env=env,
+                    input=rpc_input,
+                    text=True,
+                    capture_output=True,
+                    timeout=15,
+                    check=True,
+                )
+                tools = []
+                for ln in proc.stdout.splitlines():
+                    ln = ln.strip()
+                    if not ln.startswith("{"):
+                        continue
+                    obj = json.loads(ln)
+                    if obj.get("id") == 2 and "result" in obj:
+                        tools = [t["name"] for t in obj["result"].get("tools", [])]
+                self.assertGreaterEqual(len(tools), 1, f"{plugin_name}/{srv_name} returned 0 tools")
+                for tname in tools:
+                    full_name = f"mcp_{plugin_name}_{srv_name}_{tname}"
+                    max_full_len = max(max_full_len, len(full_name))
+                    self.assertLessEqual(
+                        len(full_name),
+                        64,
+                        f"MCP tool exceeds 64-char limit ({len(full_name)}): {full_name}",
+                    )
+                    self.assertRegex(
+                        full_name,
+                        tool_re,
+                        f"MCP tool violates ^[a-zA-Z0-9_-]{{1,64}}$: {full_name}",
+                    )
+                    if plugin_root == root_path:
+                        checked_root_tools += 1
+                    else:
+                        checked_pack_tools += 1
+
+        self.assertEqual(checked_root_tools, 29)
+        self.assertGreaterEqual(checked_pack_tools, 20)
+        self.assertLessEqual(max_full_len, 64)
+
+        # Verify backward-compatible Python aliases and Node index.js legacy tools/call routing
+        import autonomy_engine.mcp_autonomy_hub as hub_mod
+        import knowledge_graph.kg_mcp_server as kg_mod
+        import diagram_renderer.diagram_mcp_server as diag_mod
+        import six_hats_evaluator.six_hats_mcp_server as hats_mod
+        import mcp_servers.browser_cdp_mcp as cdp_mod
+        import mcp_servers.cloud_telemetry_mcp as tel_mod
+        import mcp_servers.workspace_docs_mcp as docs_mod
+
+        self.assertIs(hub_mod.query_knowledge_graph, hub_mod.query_kg)
+        self.assertIs(hub_mod.hydrate_subagent_envelope, hub_mod.hydrate_envelope)
+        self.assertIs(hub_mod.verify_quality_circuit_breakers, hub_mod.verify_breakers)
+        self.assertIs(kg_mod.kg_search_entities, kg_mod.search_entities)
+        self.assertIs(kg_mod.kg_get_subgraph_context, kg_mod.get_subgraph)
+        self.assertIs(diag_mod.render_gcp_architecture, diag_mod.render_gcp_arch)
+        self.assertIs(diag_mod.process_markdown_diagrams, diag_mod.render_md_diags)
+        self.assertIs(hats_mod.evaluate_architecture_six_hats, hats_mod.eval_six_hats)
+        self.assertIs(cdp_mod.cdp_shadow_dom_snapshot, cdp_mod.shadow_dom_snapshot)
+        self.assertIs(tel_mod.discover_billing_export_tables, tel_mod.discover_billing)
+        self.assertIs(tel_mod.query_cloud_monitoring, tel_mod.query_monitoring)
+        self.assertIs(tel_mod.query_bigquery_billing, tel_mod.query_bq_billing)
+        self.assertIs(docs_mod.build_agent_ssot_v1_tab3, docs_mod.build_ssot_tab3)
+        self.assertIs(docs_mod.build_cloudstyle_4card_slide, docs_mod.build_4card_slide)
+        self.assertIs(docs_mod.build_3row_sheet_staging_diff, docs_mod.build_sheet_diff)
+
+        # Verify Node google_workspace accepts both short and legacy tool names in tools/call (dispatches past "Tool not found")
+        ws_req = (
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": "gmail_list_msgs", "arguments": {}}}) + "\n"
+            + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "gmail_list_messages", "arguments": {}}}) + "\n"
+            + json.dumps({"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "sheets_create_spreadsheet", "arguments": {"title": "t"}}}) + "\n"
+        )
+        ws_env = {**env, "HOME": "/tmp/nonexistent_agy_home_ws_test"}
+        ws_proc = subprocess.run(
+            ["node", str(root_path / "src" / "mcp_google_workspace" / "index.js")],
+            cwd=str(root_path),
+            env=ws_env,
+            input=ws_req,
+            text=True,
+            capture_output=True,
+            timeout=10,
+            check=True,
+        )
+        ws_replies = [json.loads(ln) for ln in ws_proc.stdout.splitlines() if ln.strip().startswith("{")]
+        self.assertEqual(len(ws_replies), 3)
+        for rep in ws_replies:
+            txt = rep["result"]["content"][0]["text"]
+            self.assertNotIn("Tool not found", txt, f"Alias routing failed: {txt}")
+
+    def test_41_pre_tool_use_block_normalized_to_deny_and_last_user_input(self):
+        """Verifies PreToolUse 'block' decisions normalize to strict hooks.proto 'deny' under Antigravity, while preserving Claude Code compatibility, and kg_pre_invocation_hook reads lastUserInput."""
+        # Trigger zero_latex rule (returns decision='block') via adapt_pre_tool_use
+        latex_payload_agy = {
+            "hookEventName": "PreToolUse",
+            "conversationId": "conv-latex-1",
+            "toolCall": {
+                "id": "tc-latex",
+                "name": "mcp_google_workspace_create_doc",
+                "args": {"content": r"Formula: $$\frac{a}{b}$$"},
+            },
+        }
+        agy_res = adapt_pre_tool_use(latex_payload_agy, harness="antigravity")
+        self.assertEqual(agy_res["decision"], "deny")
+        self.assertTrue(set(agy_res.keys()).issubset(ANTIGRAVITY_ALLOWED_RESULT_KEYS["PreToolUse"]))
+        self.assertIn("Zero-LaTeX", agy_res.get("reason", ""))
+
+        # Claude Code harness still receives hookSpecificOutput.permissionDecision == 'deny'
+        latex_payload_claude = {
+            "session_id": "cl-latex-1",
+            "tool_name": "mcp_google_workspace_create_doc",
+            "tool_input": {"content": r"Formula: $$\frac{a}{b}$$"},
+        }
+        claude_res = adapt_pre_tool_use(latex_payload_claude, harness="claude")
+        self.assertEqual(claude_res["hookSpecificOutput"]["permissionDecision"], "deny")
+        self.assertIn("Zero-LaTeX", claude_res.get("reason", ""))
+
+        # Direct kg_pre_invocation_hook.py CLI honors lastUserInput and emits strict PreInvocationHookResult
+        kg_hook = os.path.join(REPO_ROOT, "src", "hooks", "kg_pre_invocation_hook.py")
+        proc = subprocess.run(
+            [sys.executable, "-B", kg_hook],
+            cwd=REPO_ROOT,
+            env=self._clean_agy_env(),
+            input=json.dumps({
+                "hookEventName": "PreInvocation",
+                "conversationId": "conv-last-input-236",
+                "lastUserInput": "Design a multi-region GKE architecture using universal-solution-architect",
+            }),
+            text=True,
+            capture_output=True,
+            check=True,
+        )
+        kg_out = json.loads(proc.stdout)
+        self.assertTrue(set(kg_out.keys()).issubset(ANTIGRAVITY_ALLOWED_RESULT_KEYS["PreInvocation"]))
+        self.assertIn("injectSteps", kg_out)
+        self.assertIn("universal-solution-architect", kg_out["injectSteps"][0]["systemMessage"]["systemMessage"])
 
 
 if __name__ == "__main__":

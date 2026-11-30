@@ -46,7 +46,7 @@ def _eager_tool():
 
 
 @_eager_tool()
-def build_agent_ssot_v1_tab3(doc_title: str, sections_json: str = "[]") -> str:
+def build_ssot_tab3(doc_title: str, sections_json: str = "[]") -> str:
     """Generate 3-Tab Inverted-Pyramid AGENT-SSOT-v1 Tab 3 pointer index markdown."""
     try:
         sections = json.loads(sections_json) if sections_json else []
@@ -58,7 +58,7 @@ def build_agent_ssot_v1_tab3(doc_title: str, sections_json: str = "[]") -> str:
 
 
 @_eager_tool()
-def build_cloudstyle_4card_slide(slide_id: str = "slide_01", cards_json: str = "[]") -> str:
+def build_4card_slide(slide_id: str = "slide_01", cards_json: str = "[]") -> str:
     """Generate 4-card Google Cloudstyle 720x405pt presentation batchUpdate requests."""
     try:
         cards = json.loads(cards_json) if cards_json else []
@@ -70,7 +70,7 @@ def build_cloudstyle_4card_slide(slide_id: str = "slide_01", cards_json: str = "
 
 
 @_eager_tool()
-def build_3row_sheet_staging_diff(baseline_json: str = "{}", planned_json: str = "{}") -> str:
+def build_sheet_diff(baseline_json: str = "{}", planned_json: str = "{}") -> str:
     """Generate 1-Sheet 3-Row Staging Diff (Row 2 Baseline, Row 3 Planned, Row 4 Delta)."""
     try:
         base = json.loads(baseline_json) if baseline_json else {}
@@ -78,6 +78,12 @@ def build_3row_sheet_staging_diff(baseline_json: str = "{}", planned_json: str =
     except Exception:
         base, plan = {}, {}
     return json.dumps(_diff_helper(base, plan), indent=2)
+
+
+# Backward-compatible Python aliases for internal callers
+build_agent_ssot_v1_tab3 = build_ssot_tab3
+build_cloudstyle_4card_slide = build_4card_slide
+build_3row_sheet_staging_diff = build_sheet_diff
 
 
 if __name__ == "__main__":

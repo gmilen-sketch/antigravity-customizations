@@ -356,7 +356,7 @@ def run_self_test() -> Dict[str, Any]:
     )
     return {
         "verdict": "PASS" if passed else "FAIL",
-        "version": "1.5.2",
+        "version": "1.5.3",
         "gate_g15_control_check": ctrl,
         "empty_kg_skeleton_default_verified": empty_kg_skeleton_verified,
         "ceteris_paribus_verified": ceteris_paribus_verified,

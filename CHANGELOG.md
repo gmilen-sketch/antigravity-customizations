@@ -1,5 +1,24 @@
 # Changelog
 
+## [1.5.3] - 2026-11-30
+
+### Fixed
+- **Strict `<= 64`-Character MCP Tool Names (`^[a-zA-Z0-9_-]{1,64}$`) Across All 10 Servers & All 4 Modular Packs**:
+  - Shortened all `19` MCP tool names that exceeded the `64`-character combined `mcp_<plugin>_<server>_<tool>` ceiling under root `antigravity-customizations` (`31`-char prefix) and `plugins/agy-*` packs while preserving all `10` MCP server keys unchanged:
+    - `autonomy_engine`: `query_knowledge_graph` -> `query_kg`, `hydrate_subagent_envelope` -> `hydrate_envelope`, `verify_quality_circuit_breakers` -> `verify_breakers`
+    - `knowledge_graph`: `kg_search_entities` -> `search_entities`, `kg_get_subgraph_context` -> `get_subgraph`
+    - `diagram_renderer`: `render_gcp_architecture` -> `render_gcp_arch`, `process_markdown_diagrams` -> `render_md_diags`
+    - `six_hats_evaluator`: `evaluate_architecture_six_hats` -> `eval_six_hats`
+    - `google_workspace`: `gmail_list_messages` -> `gmail_list_msgs`, `calendar_list_events` -> `calendar_list`, `calendar_create_event` -> `calendar_create`, `sheets_create_spreadsheet` -> `sheets_create`
+    - `browser_cdp`: `cdp_shadow_dom_snapshot` -> `shadow_dom_snapshot`
+    - `cloud_telemetry`: `discover_billing_export_tables` -> `discover_billing`, `query_cloud_monitoring` -> `query_monitoring`, `query_bigquery_billing` -> `query_bq_billing`
+    - `workspace_docs`: `build_agent_ssot_v1_tab3` -> `build_ssot_tab3`, `build_cloudstyle_4card_slide` -> `build_4card_slide`, `build_3row_sheet_staging_diff` -> `build_sheet_diff`
+  - Preserved backward-compatible Python module aliases across all modified Python MCP servers and dual short+legacy `tools/call` routing in `src/mcp_google_workspace/index.js`.
+- **Antigravity Core `2.36.0+` Hook Edge-Case Hardening**:
+  - Normalized Sentinel `PreToolUse` `"block"` decisions to strict `hooks.proto` `"deny"` (and added `SessionStart` allowed keys) in `src/hooks/multi_harness_hook_adapter.py` while keeping Claude Code compatibility intact.
+  - Added `lastUserInput` fallback to direct `src/hooks/kg_pre_invocation_hook.py` CLI invocations and aligned `src/mcp_servers/stdio_fastmcp_compat.py` default server version to `1.5.3`.
+  - Added `test_40` and `test_41` in `tests/test_v152_protojson_hooks.py` certifying `<= 64`-char compliance across all `29` MCP tools in root + all `4` modular packs (`42/42` unit tests passing, `9/9` install checks passing, `28/28` benchmark self-tests passing).
+
 ## [1.5.2] - 2026-11-30
 
 ### Fixed

@@ -37,7 +37,7 @@ def compress_text(text: str) -> str:
 
 
 @mcp.tool()
-def query_knowledge_graph(query: str, top_k: int = 5) -> str:
+def query_kg(query: str, top_k: int = 5) -> str:
     """4-voice polyphonic factual search across bitemporal property graph."""
     results = retriever.search_polyphonic(query, top_k=top_k)
     return json.dumps(results, indent=2)
@@ -51,7 +51,7 @@ def record_fact(entity_id: str, entity_type: str, properties: dict) -> str:
 
 
 @mcp.tool()
-def hydrate_subagent_envelope(
+def hydrate_envelope(
     role: str, task_description: str, core_payload: str, resource_pointers: list[str] = []
 ) -> str:
     """Builds a clean 3-pillar XML envelope (<hydrated_context>) with adaptive budget."""
@@ -64,7 +64,7 @@ def hydrate_subagent_envelope(
 
 
 @mcp.tool()
-def verify_quality_circuit_breakers() -> str:
+def verify_breakers() -> str:
     """Executes the P0 (CB-1..CB-7), P1 (P1-CB-1..P1-CB-7), and 8-Mutant Saboteur self-tests."""
     return json.dumps(
         {
@@ -74,6 +74,12 @@ def verify_quality_circuit_breakers() -> str:
         },
         indent=2,
     )
+
+
+# Backward-compatible Python aliases for internal callers
+query_knowledge_graph = query_kg
+hydrate_subagent_envelope = hydrate_envelope
+verify_quality_circuit_breakers = verify_breakers
 
 
 if __name__ == "__main__":

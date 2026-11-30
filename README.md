@@ -1,6 +1,6 @@
-# Antigravity Customizations Suite (v1.5.2)
+# Antigravity Customizations Suite (v1.5.3)
 
-**Release:** `v1.5.2` · **Tests:** `40/40 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
+**Release:** `v1.5.3` · **Tests:** `42/42 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
 
 **Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [All Prompts](DEPLOY_PROMPT.md) · [4 Domain Packs](#-all-in-one-plugin-role-bundle--4-modular-domain-plugin-packs) · [Included Components](#-what-is-included-v152--v390-clean-room-sync--wave-12-upgrades) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
 
@@ -17,7 +17,7 @@
 Paste this prompt directly into **Antigravity 2.0 IDE / Web**, **Antigravity CLI**, **Claude Code**, **Cursor**, **Windsurf**, or **Cloud Code** (4 additional modular, legacy-merge, and rollback prompts are in [DEPLOY_PROMPT.md](DEPLOY_PROMPT.md)):
 
 ```text
-Deploy and verify the Antigravity Customizations Suite (v1.5.2) without interactive
+Deploy and verify the Antigravity Customizations Suite (v1.5.3) without interactive
 prompts, safely backing up and reviewing any pre-existing user customizations:
 
 1. Clone or update the clean-room repository into ~/antigravity-customizations:
@@ -93,7 +93,7 @@ To prevent an all-or-nothing toggle in the Antigravity UI **Plugins** page, this
 
 ---
 
-## 📦 What Is Included (`v1.5.2` — `v3.9.0` Clean-Room Sync & Wave-12 Upgrades)
+## 📦 What Is Included (`v1.5.3` — `v3.9.0` Clean-Room Sync & Wave-12 Upgrades)
 
 | Component | Count | Capabilities |
 | :--- | :--- | :--- |

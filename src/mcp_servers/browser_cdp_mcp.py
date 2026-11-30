@@ -60,7 +60,7 @@ def audit_web_ui_geometry(url: str = "http://127.0.0.1:8080/", viewport_width: i
 
 
 @_eager_tool()
-def cdp_shadow_dom_snapshot(selector: str = "#upload") -> str:
+def shadow_dom_snapshot(selector: str = "#upload") -> str:
     """Return Shadow DOM collector script and React Fiber file-upload helper metadata."""
     try:
         from playwright_scraper.cdp_navigator import SHADOW_DOM_COLLECTOR_JS, build_react_fiber_upload_js
@@ -76,6 +76,10 @@ def cdp_shadow_dom_snapshot(selector: str = "#upload") -> str:
         )
     except Exception as exc:
         return json.dumps({"selector": selector, "status": "ERROR", "error": str(exc)}, indent=2)
+
+
+# Backward-compatible Python alias for internal callers
+cdp_shadow_dom_snapshot = shadow_dom_snapshot
 
 
 if __name__ == "__main__":
