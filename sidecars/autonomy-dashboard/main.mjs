@@ -23,7 +23,7 @@ function countKbDossiers(dir) {
 
 function computeStatusPayload() {
   const verFile = path.join(repoRoot, 'VERSION');
-  const version = fs.existsSync(verFile) ? fs.readFileSync(verFile, 'utf8').trim() : '1.5.1';
+  const version = fs.existsSync(verFile) ? fs.readFileSync(verFile, 'utf8').trim() : '1.5.2';
   const skillsDir = path.join(repoRoot, 'skills');
   const skillCount = fs.existsSync(skillsDir)
     ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(skillsDir, d.name, 'SKILL.md'))).length

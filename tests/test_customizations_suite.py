@@ -137,7 +137,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
     def test_02_antigravity_cli_and_2_0_plugin_manifests(self):
         """Verifies plugin.json schema (v1.4.0), 20 keywords (zero deprecated duplicate tags), logo, suggestedPrompts, agents.json, skills.json, rules.json, plugins.json, sidecars.json."""
         ver = pathlib.Path(REPO_ROOT, "VERSION").read_text(encoding="utf-8").strip()
-        self.assertEqual(ver, "1.5.1")
+        self.assertEqual(ver, "1.5.2")
         self.assertTrue(pathlib.Path(REPO_ROOT, "assets", "logo.svg").is_file())
 
         for rel in ["plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json", ".claude-plugin/plugin.json"]:
@@ -145,7 +145,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             self.assertTrue(p.is_file(), f"Missing {rel}")
             data = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(data["name"], "antigravity-customizations")
-            self.assertEqual(data["version"], "1.5.1")
+            self.assertEqual(data["version"], "1.5.2")
             self.assertTrue(set(data.keys()).issubset(ALLOWED_PLUGIN_JSON_KEYS), f"Unexpected keys in {rel}: {set(data.keys())}")
             self.assertNotIn("tags", data, f"Deprecated duplicate 'tags' key must be absent in {rel}")
             self.assertEqual(len(data["suggestedPrompts"]), 3)
@@ -184,7 +184,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
         self.assertEqual(len(mcp_data["mcpServers"]), 10)
 
     def test_05_multi_harness_hook_adapter_pre_tool_use(self):
-        """Verifies multi_harness_hook_adapter translates Claude Code Bash/PreToolUse payloads and escalates destructive commands via force_ask."""
+        """Verifies multi_harness_hook_adapter translates Claude Code Bash/PreToolUse payloads and projects strict PreToolHookResult for Antigravity Core 2.36+."""
         bad_res = adapt_pre_tool_use({
             "session_id": "claude-sess-1",
             "tool_name": "Bash",
@@ -194,27 +194,49 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
         self.assertEqual(bad_res["hookSpecificOutput"]["permissionDecision"], "ask")
         self.assertEqual(bad_res["rootConversationId"], "claude-sess-1")
 
+        claude_ok = adapt_pre_tool_use({
+            "session_id": "claude-sess-2",
+            "tool_name": "Bash",
+            "tool_input": {"command": "echo ok"},
+        })
+        self.assertEqual(claude_ok["decision"], "allow")
+        self.assertEqual(claude_ok["hookSpecificOutput"]["permissionDecision"], "allow")
+
         good_res = adapt_pre_tool_use({
             "rootConversationId": "agy-root-1",
             "toolName": "run_command",
             "toolArgs": {"CommandLine": "echo ok"},
         })
         self.assertEqual(good_res["decision"], "allow")
-        self.assertEqual(good_res["hookSpecificOutput"]["permissionDecision"], "allow")
+        self.assertTrue(set(good_res.keys()).issubset({"decision", "reason", "overwrite", "permissionOverrides"}))
+        self.assertNotIn("hookSpecificOutput", good_res)
+        self.assertNotIn("rootConversationId", good_res)
 
     def test_06_multi_harness_hook_adapter_pre_invocation_and_stop(self):
-        """Verifies multi_harness_hook_adapter UserPromptSubmit/PreInvocation skill matching and Stop gate."""
-        pre_res = adapt_pre_invocation({
+        """Verifies strict Antigravity PreInvocation/Stop protojson projection and Claude Code UserPromptSubmit metadata retention."""
+        agy_pre = adapt_pre_invocation({
             "rootConversationId": "root-999",
+            "lastUserInput": "Design a multi-region GKE and Cloud Spanner architecture using universal-solution-architect",
+        })
+        self.assertTrue(set(agy_pre.keys()).issubset({"injectSteps", "terminationBehavior"}))
+        self.assertIn("injectSteps", agy_pre)
+        self.assertNotIn("decision", agy_pre)
+        self.assertNotIn("rootConversationId", agy_pre)
+        self.assertNotIn("hookSpecificOutput", agy_pre)
+
+        claude_pre = adapt_pre_invocation({
+            "session_id": "claude-root-999",
             "prompt": "Design a multi-region GKE and Cloud Spanner architecture using universal-solution-architect",
         })
-        self.assertEqual(pre_res["decision"], "allow")
-        self.assertEqual(pre_res["rootConversationId"], "root-999")
-        self.assertGreaterEqual(len(pre_res["matched_skills"]), 1)
-        self.assertIn("hookSpecificOutput", pre_res)
+        self.assertEqual(claude_pre["decision"], "allow")
+        self.assertEqual(claude_pre["rootConversationId"], "claude-root-999")
+        self.assertGreaterEqual(len(claude_pre["matched_skills"]), 1)
+        self.assertIn("hookSpecificOutput", claude_pre)
 
         stop_res = adapt_stop({"stop_hook_active": True, "session_id": "s1"})
         self.assertEqual(stop_res["decision"], "allow")
+        agy_stop = adapt_stop({"rootConversationId": "root-999", "terminationReason": "USER_CANCEL"})
+        self.assertEqual(agy_stop, {"decision": "allow"})
 
     def test_07_eager_mcp_loading_and_native_plugin_root_env(self):
         """Verifies _meta: {'antigravity/alwaysLoad': true} and native ${PLUGIN_ROOT}/${PLUGIN_DATA} env across MCP configs."""
@@ -279,7 +301,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
                 text=True,
                 check=True,
             )
-            self.assertIn("v1.5.1 installed successfully", res.stdout)
+            self.assertIn("v1.5.2 installed successfully", res.stdout)
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "antigravity-customizations", "plugin.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "antigravity-customizations", "hooks.json")))
             self.assertFalse(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "hooks.json")))
@@ -364,7 +386,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
         )
         payload = json.loads(res.stdout)
         self.assertEqual(payload["status"], "ok")
-        self.assertEqual(payload["version"], "1.5.1")
+        self.assertEqual(payload["version"], "1.5.2")
         self.assertEqual(payload["skill_count"], 20)
         self.assertEqual(payload["mcp_server_count"], 10)
         self.assertEqual(payload["plugin_packs"], 4)
@@ -389,7 +411,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             pjson = json.loads((pdir / "plugin.json").read_text(encoding="utf-8"))
             self.assertTrue(set(pjson.keys()).issubset(ALLOWED_PLUGIN_JSON_KEYS))
             self.assertNotIn("tags", pjson)
-            self.assertEqual(pjson["version"], "1.5.1")
+            self.assertEqual(pjson["version"], "1.5.2")
             if (pdir / "skills.json").is_file():
                 sjson = json.loads((pdir / "skills.json").read_text(encoding="utf-8"))
                 all_skills.update(sjson["entries"][0]["include_only"])
@@ -425,13 +447,15 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
         stop_list = hooks_cfg["black-hat-completion-gate"]["Stop"]
         self.assertIn("command", stop_list[0])
 
-        env = {k: v for k, v in os.environ.items() if k != "PLUGIN_ROOT"}
-        for cmd in [
-            pre_tool_group["hooks"][0]["command"],
-            pre_inv_list[1]["command"],
-            post_inv_list[0]["command"],
-            stop_list[0]["command"],
-        ]:
+        env = {k: v for k, v in os.environ.items() if k != "PLUGIN_ROOT" and not k.startswith("CLAUDE")}
+        expected_allowed_keys = [
+            (pre_tool_group["hooks"][0]["command"], {"decision", "reason", "overwrite", "permissionOverrides"}, True),
+            (pre_inv_list[0]["command"], {"injectSteps", "terminationBehavior"}, False),
+            (pre_inv_list[1]["command"], {"injectSteps", "terminationBehavior"}, False),
+            (post_inv_list[0]["command"], {"injectSteps", "terminationBehavior"}, False),
+            (stop_list[0]["command"], {"decision", "reason"}, True),
+        ]
+        for cmd, allowed_keys, requires_decision in expected_allowed_keys:
             res = subprocess.run(
                 cmd,
                 shell=True,
@@ -443,7 +467,12 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
                 check=True,
             )
             out = json.loads(res.stdout)
-            self.assertIn("decision", out)
+            self.assertTrue(
+                set(out.keys()).issubset(allowed_keys),
+                f"Hook command {cmd!r} emitted non-protojson keys: {set(out.keys()) - allowed_keys}",
+            )
+            if requires_decision:
+                self.assertIn("decision", out)
 
     def test_16_subagent_scoped_hooks_and_lazy_plugin_bootstrap(self):
         """Verifies subagent-scoped agents/*/hooks.json across all 5 subagents, seed KG, and lazy_plugin_bootstrap.py."""
@@ -460,7 +489,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             self.assertEqual(len(hdata), 2)
 
         seed_kg = json.loads(pathlib.Path(REPO_ROOT, "resources", "knowledge_graph.seed.json").read_text(encoding="utf-8"))
-        self.assertEqual(seed_kg["metadata"]["package_version"], "1.5.1")
+        self.assertEqual(seed_kg["metadata"]["package_version"], "1.5.2")
         self.assertEqual(seed_kg["nodes"], [])
         self.assertEqual(seed_kg["entities"], {})
         self.assertEqual(seed_kg["edges"], [])

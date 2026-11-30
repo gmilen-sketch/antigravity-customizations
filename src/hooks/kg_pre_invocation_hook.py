@@ -693,7 +693,7 @@ def sanitize_pre_invocation_hook_result(raw_output: Dict[str, Any]) -> Dict[str,
     """RC-8 Strict hooks.proto PreInvocationHookResult Schema Enforcer."""
     if not isinstance(raw_output, dict):
         return {}
-    allowed_keys = {"injectSteps", "decision", "reason"}
+    allowed_keys = {"injectSteps", "terminationBehavior"}
     return {k: v for k, v in raw_output.items() if k in allowed_keys}
 
 

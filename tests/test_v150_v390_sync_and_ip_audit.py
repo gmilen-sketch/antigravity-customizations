@@ -115,7 +115,7 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
             self.assertIn("⏳ Checking Results (1/2):", rewritten["overwrite"]["Role"])
 
             post_out = adapt_post_invocation({"rootConversationId": "cid-ux-clean"})
-            self.assertEqual(post_out["decision"], "allow")
+            self.assertEqual(post_out, {})
             eval_clean = evaluate_post_invocation({"rootConversationId": "cid-ux-clean"})
             self.assertEqual(eval_clean, {})
         finally:
@@ -444,7 +444,14 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
                 if f.is_file():
                     f.chmod(0o644)
 
-            # Verify all root hooks & all 5 subagent hooks succeed even with 0644 file modes
+            # Verify all root hooks & all 5 subagent hooks succeed even with 0644 file modes and emit strict protojson
+            strict_keys_by_event = {
+                "PreInvocation": {"injectSteps", "terminationBehavior"},
+                "PostInvocation": {"injectSteps", "terminationBehavior"},
+                "PreToolUse": {"decision", "reason", "overwrite", "permissionOverrides"},
+                "Stop": {"decision", "reason"},
+            }
+            hook_env = {k: v for k, v in base_env.items() if not k.startswith("CLAUDE")}
             root_hooks = json.loads((pdir / "hooks.json").read_text(encoding="utf-8"))
             for grp in root_hooks.values():
                 if not isinstance(grp, dict):
@@ -455,13 +462,19 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
                             r = subprocess.run(
                                 ["/bin/sh", "-c", h["command"]],
                                 cwd=str(pdir),
-                                env=base_env,
+                                env=hook_env,
                                 input=json.dumps({"hookEventName": ev, "conversationId": "c1", "toolName": "edit_file", "toolArgs": {"Path": "/tmp/t.txt", "Target": "a", "Replacement": "b"}}),
                                 text=True,
                                 capture_output=True,
                                 check=True,
                             )
-                            self.assertIn("decision", json.loads(r.stdout))
+                            parsed_out = json.loads(r.stdout)
+                            self.assertTrue(
+                                set(parsed_out.keys()).issubset(strict_keys_by_event[ev]),
+                                f"{ev} hook emitted unknown protojson keys: {set(parsed_out.keys()) - strict_keys_by_event[ev]}",
+                            )
+                            if ev in ("PreToolUse", "Stop"):
+                                self.assertIn("decision", parsed_out)
 
             for adir in sorted((pdir / "agents").iterdir()):
                 if not adir.is_dir():
@@ -476,13 +489,15 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
                                 r = subprocess.run(
                                     ["/bin/sh", "-c", h["command"]],
                                     cwd=str(adir),
-                                    env=base_env,
+                                    env=hook_env,
                                     input=json.dumps({"hookEventName": ev, "conversationId": "sub1", "agentName": adir.name, "toolName": "run_command", "toolArgs": {"CommandLine": "ls /tmp"}}),
                                     text=True,
                                     capture_output=True,
                                     check=True,
                                 )
-                                self.assertIn("decision", json.loads(r.stdout))
+                                parsed_sub = json.loads(r.stdout)
+                                self.assertTrue(set(parsed_sub.keys()).issubset(strict_keys_by_event[ev]))
+                                self.assertIn("decision", parsed_sub)
 
             # Block optional 3P Python packages (`fastmcp`, `httpx`) to simulate a clean stock Python 3 customer host
             block_site = tmp_path / "block_3p"

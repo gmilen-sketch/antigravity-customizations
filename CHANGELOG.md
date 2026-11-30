@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.5.2] - 2026-11-30
+
+### Fixed
+- **Antigravity Core `2.36.0` Strict `protojson` Hook Compatibility (`src/hooks/multi_harness_hook_adapter.py`, `src/hooks/lazy_plugin_bootstrap.py`, `src/hooks/kg_pre_invocation_hook.py`)**:
+  - Added automatic harness detection (`detect_target_harness()`) and strict `hooks.proto` field projection (`project_antigravity_hook_result()`) across `PreToolUse` (`decision`, `reason`, `overwrite`, `permissionOverrides`), `PostToolUse` (`{}`), `PreInvocation` (`injectSteps`, `terminationBehavior`), `PostInvocation` (`injectSteps`, `terminationBehavior`), and `Stop` (`decision`, `reason`), eliminating unknown-field `protojson` unmarshal errors (`rootConversationId`, `hookSpecificOutput`, `matched_skills`, `pinned_entities_count`, `audit`, and `decision` on `PreInvocation`/`PostInvocation`) under Antigravity Core `2.36.0+`.
+  - Preserved full Claude Code `hookSpecificOutput` and metadata envelopes whenever Claude Code harness mode (`CLAUDE_*` env, `UserPromptSubmit`, or snake_case payloads) is active, and added `toolCall` / `lastUserInput` extraction for Antigravity Core `2.36+` stdin payloads.
+  - Updated `lazy_plugin_bootstrap.py` so default `PreInvocation` hook invocations emit strictly `{}` while explicit CLI invocations (`--full-host-reconcile`, `--self-test`, `--backup-existing`, `--prune-duplicates`, `--audit-roots`, `--merge-legacy`) emit full status JSON.
+  - Tightened `sanitize_pre_invocation_hook_result()` in `kg_pre_invocation_hook.py` to strict `PreInvocationHookResult` keys (`{"injectSteps", "terminationBehavior"}`) and added `tests/test_v152_protojson_hooks.py` (`40/40` tests passing, `9/9` install checks passing, `28/28` benchmark self-tests passing).
+
 ## [1.5.1] - 2026-11-27
 
 ### Fixed

@@ -1,4 +1,4 @@
-# Enterprise Agentic Execution & Autonomy Rules (v1.5.1 Clean-Room Edition)
+# Enterprise Agentic Execution & Autonomy Rules (v1.5.2 Clean-Room Edition)
 
 ## 1. Epistemic Grounding, Bitemporal Knowledge Graph SSOT & Scoped 6-Block Owl DAG
 - **Knowledge Graph Single Source of Truth (SSOT)**: Query `~/.gemini/antigravity/knowledge_graph.json` (`/dev/shm/agw_kg_warm_cache.json`) and Open Knowledge Format (`kb/`) dossiers first; verified graph facts strictly supersede base LLM assumptions (`GCS = 1.000`, `0%` guesses).

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Role: Empty Skeleton Initializer for the Bitemporal Knowledge Graph (`init_knowledge_graph.py` v1.5.1).
+Role: Empty Skeleton Initializer for the Bitemporal Knowledge Graph (`init_knowledge_graph.py` v1.5.2).
 Purpose: Bootstraps an empty long-term Knowledge Graph schema skeleton (`0` pre-loaded nodes, `0` pre-loaded
   entities, `0` pre-loaded edges) at `~/.gemini/antigravity/knowledge_graph.json` (or `KG_JSON_PATH`) and
   pre-warms the shared-memory serving caches (`/dev/shm/agw_kg_warm_cache.json` and `/dev/shm/kg_warm_cache.json`)
@@ -57,7 +57,7 @@ def init_knowledge_graph(
         "initialized_at": now_iso,
         "metadata": {
             "schema_version": "okf-v0.2",
-            "package_version": "1.5.1",
+            "package_version": "1.5.2",
             "description": "Empty Bitemporal Knowledge Graph skeleton for the Antigravity Customizations Suite.",
         },
         "nodes": [],

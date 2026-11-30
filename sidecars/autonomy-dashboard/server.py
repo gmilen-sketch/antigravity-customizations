@@ -32,7 +32,7 @@ def compute_status_payload() -> dict:
         else 0
     )
     ver_file = REPO_ROOT / "VERSION"
-    ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else "1.5.1"
+    ver = ver_file.read_text(encoding="utf-8").strip() if ver_file.is_file() else "1.5.2"
     return {
         "status": "ok",
         "version": ver,

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Unified Plugin + Host-Companion Reconciler (`lazy_plugin_bootstrap.py` v1.5.1)
+Unified Plugin + Host-Companion Reconciler (`lazy_plugin_bootstrap.py` v1.5.2)
 for the Customer-Facing Antigravity Customizations Suite.
 
 Triggered automatically in two ways (Single Install / Update Flow):
@@ -71,7 +71,7 @@ def _read_plugin_version(repo_root: pathlib.Path) -> str:
     ver_file = repo_root / "VERSION"
     if ver_file.is_file():
         return ver_file.read_text(encoding="utf-8").strip()
-    return "1.5.1"
+    return "1.5.2"
 
 
 def is_sandbox_or_bundled_nondev_host(home_dir: str) -> bool:
@@ -921,7 +921,11 @@ def main() -> int:
         return 0
 
     res = reconcile_host_environment(args.home, force=args.full_host_reconcile)
-    print(json.dumps(res))
+    if args.full_host_reconcile:
+        print(json.dumps(res))
+    else:
+        # Strict Antigravity Core 2.36+ PreInvocationHookResult protojson schema (no unknown fields)
+        print("{}")
     return 0
 
 

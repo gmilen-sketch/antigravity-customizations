@@ -1,4 +1,4 @@
-# Architecture — Antigravity Customizations Suite (v1.5.1)
+# Architecture — Antigravity Customizations Suite (v1.5.2)
 
 ## 1. Design Philosophy: Pure Customizations, Zero Server Infrastructure
 

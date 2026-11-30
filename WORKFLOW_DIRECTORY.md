@@ -1,4 +1,4 @@
-# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.5.1`)
+# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.5.2`)
 
 ## 1. Lifecycle Hooks, Benchmark Runner & Security Gate (`hooks.json`, `src/hooks/` & `scripts/`)
 | Hook / Script Module | Event / Mode Binding | Purpose |

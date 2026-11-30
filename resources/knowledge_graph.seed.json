@@ -2,7 +2,7 @@
   "version": "2.1-OKF-v0.2",
   "metadata": {
     "schema_version": "okf-v0.2",
-    "package_version": "1.5.1",
+    "package_version": "1.5.2",
     "description": "Empty Bitemporal Knowledge Graph skeleton for the Antigravity Customizations Suite."
   },
   "nodes": [],
