@@ -18,6 +18,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import uuid
 
 sys.dont_write_bytecode = True
 
@@ -413,23 +414,38 @@ class TestV152ProtojsonHooks(unittest.TestCase):
 
         # Direct kg_pre_invocation_hook.py CLI honors lastUserInput and emits strict PreInvocationHookResult
         kg_hook = os.path.join(REPO_ROOT, "src", "hooks", "kg_pre_invocation_hook.py")
-        proc = subprocess.run(
-            [sys.executable, "-B", kg_hook],
-            cwd=REPO_ROOT,
-            env=self._clean_agy_env(),
-            input=json.dumps({
-                "hookEventName": "PreInvocation",
-                "conversationId": "conv-last-input-236",
-                "lastUserInput": "Design a multi-region GKE architecture using universal-solution-architect",
-            }),
-            text=True,
-            capture_output=True,
-            check=True,
+        conv_id = f"conv-last-input-236-{uuid.uuid4().hex[:10]}"
+        shm_base = "/dev/shm" if os.path.isdir("/dev/shm") else "/tmp"
+        cache_files = (
+            os.path.join(shm_base, f"kg_eph_once_{conv_id}.txt"),
+            os.path.join("/dev/shm", f"agw_turn_cache_{conv_id}.json"),
+            os.path.join("/dev/shm", f"kg_session_pinned_{conv_id}.json"),
         )
-        kg_out = json.loads(proc.stdout)
-        self.assertTrue(set(kg_out.keys()).issubset(ANTIGRAVITY_ALLOWED_RESULT_KEYS["PreInvocation"]))
-        self.assertIn("injectSteps", kg_out)
-        self.assertIn("universal-solution-architect", kg_out["injectSteps"][0]["systemMessage"]["systemMessage"])
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-B", kg_hook],
+                cwd=REPO_ROOT,
+                env=self._clean_agy_env(),
+                input=json.dumps({
+                    "hookEventName": "PreInvocation",
+                    "conversationId": conv_id,
+                    "lastUserInput": "Design a multi-region GKE architecture using universal-solution-architect",
+                }),
+                text=True,
+                capture_output=True,
+                check=True,
+            )
+            kg_out = json.loads(proc.stdout)
+            self.assertTrue(set(kg_out.keys()).issubset(ANTIGRAVITY_ALLOWED_RESULT_KEYS["PreInvocation"]))
+            self.assertIn("injectSteps", kg_out)
+            self.assertIn("universal-solution-architect", kg_out["injectSteps"][0]["systemMessage"]["systemMessage"])
+        finally:
+            for cpath in cache_files:
+                if os.path.exists(cpath):
+                    try:
+                        os.unlink(cpath)
+                    except OSError:
+                        pass
 
 
 if __name__ == "__main__":
