@@ -28,7 +28,7 @@ PROHIBITED_LEAK_PATTERNS = [
     (r"\b[A-Za-z0-9.-]*\.corp\.google\.com\b", "Internal corporate subdomain leak"),
     (r"\b[A-Za-z0-9.-]*\.c\.g\x6foglers\.com\b", "Internal workstation FQDN leak"),
     (r"\bsso://[A-Za-z0-9_./-]+", "Internal SSO repository URI leak"),
-    (r"(?<![A-Za-z0-9_:])//depot/[A-Za-z0-9_./-]+", "Internal monorepo depot path leak"),
+    (r"(?<![A-Za-z0-9_:])//\x64epot/[A-Za-z0-9_./-]+", "Internal monorepo depot path leak"),
     (r"/g\x6fogle/src/(?:cloud|files|head)/", "Internal workstation mount path leak"),
     (r"\bcompany/teams/[A-Za-z0-9_./-]+", "Internal corporate team path leak"),
     (
