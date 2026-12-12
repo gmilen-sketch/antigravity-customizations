@@ -1,12 +1,22 @@
 # Antigravity Customizations Suite (v1.6.0)
 
-**Release:** `v1.6.0` · **Tests:** `42/42 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
+**Release:** `v1.6.0` · **Tests:** `49/49 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
 
-**Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [All Prompts](DEPLOY_PROMPT.md) · [4 Domain Packs](#-all-in-one-plugin-role-bundle--4-modular-domain-plugin-packs) · [Included Components](#-what-is-included-v152--v390-clean-room-sync--wave-12-upgrades) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
+**Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [What's New in v1.6.0](#-whats-new-in-v160) · [All Prompts](DEPLOY_PROMPT.md) · [4 Domain Packs](#-all-in-one-plugin-role-bundle--4-modular-domain-plugin-packs) · [Included Components](#-what-is-included-v160-clean-room-suite) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
 
-* **Complete 7-Primitive Customizations Suite**: Ships [plugin.json](plugin.json) (20 discovery keywords), [20 PD-Q Skills](skills/) (7 Tier-1 in [skills.json](skills.json)), [5 Native-Tool Subagents](agents/) with 5/5 scoped `hooks.json`, [3 Arm B Rules](rules/), 4-event `ParseHooks` [hooks.json](hooks.json) (`PreInvocation`, `PostInvocation`, `PreToolUse`, `Stop`) with [run_hook_safe.sh](src/hooks/run_hook_safe.sh) and Turn-1 [lazy_plugin_bootstrap.py](src/hooks/lazy_plugin_bootstrap.py), [10 Eager MCP Servers](mcp_config.json), and [3 Zero-Permission Sidecars](sidecars.json).
-* **Synchronized `v3.9.0` Governance, Benchmark Runner & Safe Legacy Merge**: Includes [4 Modular Domain Packs](plugins/), `PostInvocation` [UX Verification Holdback](src/hooks/black_hat_in_progress_ux_hook.py), `v4.18` Adaptive `K=1..3` `[SHARD:<id>]` Multi-Goldfish -> Holistic Judge + `GOLDFISH-RO-1` + `"force_ask"` mediation, the turnkey 28-task [Paired A/B Benchmark Runner](scripts/run_ab_benchmark.py), automatic backup and non-destructive merge of prior user customizations (`--backup-existing` and `--merge-legacy`), and the [Enterprise Role Bundle](_agents/bundles/enterprise_architect/bundle-antigravity-customizations.json), with zero Web Hub server or proxy bloat.
-* **Cross-Harness Ready**: Installs in one command across **Antigravity CLI** (`agy` `v1.6.0+`), **Antigravity 2.0 IDE / Web** (`v2.29.1+`), **Claude Code** (`claude`), **Cursor**, **Windsurf**, **Google Cloud Code**, and any MCP-compatible harness.
+* **Complete 7-Primitive Customizations Suite**: Ships [plugin.json](plugin.json) (20 discovery keywords), [20 PD-Q Skills](skills/) (7 Tier-1 in [skills.json](skills.json)), [5 Native-Tool Subagents](agents/) with 5/5 scoped `hooks.json`, [6 Governance Rules](rules.json) (`3` `always_on` + `3` `model_decision`), 6-event `ParseHooks` [hooks.json](hooks.json) (`SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`) with fail-closed [run_hook_safe.sh](src/hooks/run_hook_safe.sh), [10 Eager MCP Servers](mcp_config.json), and [3 Sandboxed Sidecars](sidecars.json).
+* **Core 2.38+ Lifecycle, `v4.21` Risk-Tiered Gate & Clean-Room Hardening**: Includes [4 Modular Domain Packs](plugins/), `SessionStart` [lazy_plugin_bootstrap.py](src/hooks/lazy_plugin_bootstrap.py), `PostToolUse` [post_edit_sanity_guard.py](src/hooks/post_edit_sanity_guard.py), `v4.19-v4.21` diff-aware risk calibration ([v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py)), `IML-V2` memory governance, `#T5e` context handoff & `IMP-01`/`IMP-02`/`IMP-07` guards ([context_handoff_and_jit.py](src/hooks/context_handoff_and_jit.py)), the 28-task [Paired A/B Benchmark Runner](scripts/run_ab_benchmark.py), `--profile full|core` install profiles, and non-destructive legacy backup/merge (`--backup-existing`, `--merge-legacy`).
+* **Cross-Harness Ready**: Installs in one command across **Antigravity CLI** (`agy` `v1.6.0+`), **Antigravity IDE / Web** (`Core 2.38+`), **Claude Code** (`claude`), **Cursor**, **Windsurf**, **Google Cloud Code**, and any MCP-compatible harness.
+
+---
+
+## ✨ What's New in `v1.6.0`
+
+* **Active GA Model Catalog & Residency Guard**: Updated [deprecated_models.py](src/hooks/rules/deprecated_models.py) and all 4 root rule mirrors ([AGENTS.md](AGENTS.md), [GEMINI.md](GEMINI.md), [CLAUDE.md](CLAUDE.md), [.cursorrules](.cursorrules)) for Gemini 4 (`neon`, `carbon`, `argon`, `hydrogen`), `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-nano-banana-3`, `veo-3.1-lite-generate-001`, `gemma-4-26b-a4b-it`, and `claude-*-5-5`, adding rolling `<=60d` retirement and regional data-residency validation while allowing migrations away from retired slugs.
+* **Antigravity Core 2.38+ Hooks & Fail-Closed Wrapper**: Wired `SessionStart` (`lazy_plugin_bootstrap.py`) and `PostToolUse` (`post_edit_sanity_guard.py` -> `{"overwriteResult"}`), hardened [run_hook_safe.sh](src/hooks/run_hook_safe.sh) to fail closed (`force_ask`) on mutating, unknown, or malformed-JSON `PreToolUse` payloads with isolated `PYTHONPYCACHEPREFIX` (`0` repo `.pyc`), and enforced strict native proactive swarm bypass without title spoofing.
+* **Sandboxed Sidecars & Symlink-Safe `flock` KG Cache**: Declared explicit `sandbox` blocks across all 3 `sidecars/*/sidecar.json` manifests, centralized portable path resolution in [runtime_paths.py](src/utils/runtime_paths.py), and upgraded [kg_serving_cache.py](src/knowledge_graph/kg_serving_cache.py) with symlink-preserving `flock` + `RLock` atomic cache locking.
+* **Stop-Gate `v4.21` Calibration & Runtime Security Guards**: Added [stop_gate_lib/v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py) (`T0`/`T1`/`T2`/`T4` diff-aware risk tiers, strict `C11` `--help`/`--version` guard, `C12e` mock-shadowing AST check, `C15c v1.2` visual cognitive-load cap), [execution_mode_router.py](src/hooks/execution_mode_router.py) `v5.1`, hardened shell/scan/R31/R11 gates ([destructive_commands.py](src/hooks/rules/destructive_commands.py), [r31_hook_integrity_guard.py](src/hooks/rules/r31_hook_integrity_guard.py), [rule_11_anonymization.py](src/hooks/rules/rule_11_anonymization.py)), and [adaptive_surfacing_engine.py](src/autonomy_engine/adaptive_surfacing_engine.py).
+* **Conditional Rules, Profiles & Domain Utilities**: Added 3 `model_decision` rules ([rule-architect-and-owl-dag.md](rules/rule-architect-and-owl-dag.md), [rule-workspace-docs-slides.md](rules/rule-workspace-docs-slides.md), [rule-eval-and-benchmark.md](rules/rule-eval-and-benchmark.md)), `--profile full|core` in [install.sh](scripts/install.sh), [cloud_calculators.py](src/autonomy_engine/cloud_calculators.py), [render_bento_topology.py](src/diagram_renderer/render_bento_topology.py), GDocs UTF-16/external-section helpers, OKF SHACL checks, 1-hop Polyphonic diffusion, and macOS CDP support. See [CHANGELOG.md](CHANGELOG.md) for full details.
 
 ---
 
@@ -14,7 +24,7 @@
 
 ### 💬 Option 0: Copy-Paste Prompt for Your Agent Harness
 
-Paste this prompt directly into **Antigravity 2.0 IDE / Web**, **Antigravity CLI**, **Claude Code**, **Cursor**, **Windsurf**, or **Cloud Code** (4 additional modular, legacy-merge, and rollback prompts are in [DEPLOY_PROMPT.md](DEPLOY_PROMPT.md)):
+Paste this prompt directly into **Antigravity IDE / Web**, **Antigravity CLI**, **Claude Code**, **Cursor**, **Windsurf**, or **Cloud Code** (4 additional modular, legacy-merge, and rollback prompts are in [DEPLOY_PROMPT.md](DEPLOY_PROMPT.md)):
 
 ```text
 Deploy and verify the Antigravity Customizations Suite (v1.6.0) without interactive
@@ -43,17 +53,18 @@ prompts, safely backing up and reviewing any pre-existing user customizations:
    --merge-legacy --home "$HOME"`, and output a 3-column verification table.
 ```
 
-### Option A: Antigravity CLI (`agy`) & Antigravity 2.0 (Core v2.29.1+ / CLI v1.6.0+)
+### Option A: Antigravity CLI (`agy`) & Antigravity IDE / Web (`Core 2.38+` / `CLI v1.6.0+`)
 
 ```bash
 # Install directly via native Antigravity plugin manager:
 agy plugin install .
 
-# Or install isolated plugin bundles + 4 domain packs and verify:
-./scripts/install.sh --target agy --plugin-only --verify
+# Install full suite (default) or lightweight core governance profile and verify:
+./scripts/install.sh --target agy --profile full --verify
+./scripts/install.sh --target agy --profile core --verify
 
-# Or install full plugin + standalone harness copies and verify:
-./scripts/install.sh --target agy --verify
+# Or install isolated plugin bundles + 4 domain packs only:
+./scripts/install.sh --target agy --plugin-only --verify
 
 # Clean-slate uninstall (restores backed-up rules and removes plugin_data):
 ./scripts/uninstall.sh
@@ -84,36 +95,37 @@ To prevent an all-or-nothing toggle in the Antigravity UI **Plugins** page, this
 
 | Plugin / Bundle | Scope | Bundled Capabilities |
 | :--- | :--- | :--- |
-| [**All-In-One Plugin**](plugin.json) | Root Suite | All 20 PD-Q skills (7 Tier-1 in [skills.json](skills.json)), 5 subagents, 3 Arm B rules, 4 lifecycle events, 10 MCP servers, and 3 sidecars (AuxPane UI, CDC Watcher, Nightly Dreaming) |
+| [**All-In-One Plugin**](plugin.json) | Root Suite | All 20 PD-Q skills (7 Tier-1 in [skills.json](skills.json)), 5 subagents, 6 rules (`3` `always_on` + `3` `model_decision`), 6 lifecycle hook events, 10 MCP servers, and 3 sandboxed sidecars |
 | [**Enterprise Role Bundle**](_agents/bundles/enterprise_architect/bundle-antigravity-customizations.json) | Team Bundle | Conforms to `bundle.schema.json` (`v1`), grouping the root plugin and 4 domain packs for one-step team onboarding |
-| [**Core Governance**](plugins/agy-core-governance/) | P0/P1 & Gate | 14-Pillar P0/P1 Quality Engine, Goldfish, Judge, and Critic subagents, `PreToolUse`, `PostInvocation` & `Stop` hooks, Autonomy & Six-Hats MCPs |
-| [**Knowledge Graph**](plugins/agy-knowledge-graph/) | OKF v0.2 & CDC | Empty Bitemporal Knowledge Graph skeleton ([seed.json](resources/knowledge_graph.seed.json)), `PreInvocation` [bootstrap](src/hooks/lazy_plugin_bootstrap.py) + `HookSystemMessage` hook, 3 sidecars, Dreaming & Housekeeper subagents, KG MCP |
-| [**Cloud Architect**](plugins/agy-cloud-architect/) | Cloud & FinOps | 5 Cloud Architecture, FinOps FOCUS CUD Audit, Migration Center, Deep Research, and Diagram Renderer skills + Diagram, Research & Cloud Telemetry MCPs |
-| [**Workspace Automation**](plugins/agy-workspace-automation/) | Docs & Browser | 6 Google Docs, Slides, Task Sync, Issue Tracker, Web Builder, and Playwright Browser skills + Workspace, Playwright, Browser CDP & Workspace Docs MCPs |
+| [**Core Governance**](plugins/agy-core-governance/) | P0/P1 & Gate | 14-Pillar P0/P1 Quality Engine, Goldfish, Judge, and Critic subagents, `PreToolUse`, `PostToolUse`, `PostInvocation` & `Stop` (`v4.21`) hooks, Autonomy & Six-Hats MCPs |
+| [**Knowledge Graph**](plugins/agy-knowledge-graph/) | OKF v0.2 & CDC | Empty Bitemporal Knowledge Graph skeleton ([seed.json](resources/knowledge_graph.seed.json)), `SessionStart` [bootstrap](src/hooks/lazy_plugin_bootstrap.py) + `PreInvocation` `HookSystemMessage` + symlink-safe `flock` cache, 3 sidecars, Dreaming & Housekeeper subagents, KG MCP |
+| [**Cloud Architect**](plugins/agy-cloud-architect/) | Cloud & FinOps | 5 Cloud Architecture, FinOps FOCUS CUD Audit, Migration Center, Deep Research, and Diagram Renderer skills + Cloud Calculators, BENTO Renderer, Diagram, Research & Cloud Telemetry MCPs |
+| [**Workspace Automation**](plugins/agy-workspace-automation/) | Docs & Browser | 6 Google Docs, Slides, Task Sync, Issue Tracker, Web Builder, and Playwright Browser skills + Workspace (UTF-16/SSOT helpers), Playwright, Browser CDP (Linux + macOS) & Workspace Docs MCPs |
 
 ---
 
-## 📦 What Is Included (`v1.6.0` — `v3.9.0` Clean-Room Sync & Wave-12 Upgrades)
+## 📦 What Is Included (`v1.6.0` Clean-Room Suite)
 
 | Component | Count | Capabilities |
 | :--- | :--- | :--- |
 | [**Plugin & Pack Manifests**](plugin.json) | 6 Manifests | Root [plugin.json](plugin.json) (20 discovery keywords, [logo](assets/logo.svg), 3 suggested prompts), [role bundle](_agents/bundles/enterprise_architect/), and 4 modular [domain packs](plugins/) |
-| [**Fail-Open Hook & Router**](src/hooks/run_hook_safe.sh) | `< 1 ms` | Fail-open POSIX wrapper ([run_hook_safe.sh](src/hooks/run_hook_safe.sh)) + dual-mode router ([execution_mode_router.py](src/hooks/execution_mode_router.py)) + `PostInvocation` [UX holdback](src/hooks/black_hat_in_progress_ux_hook.py) |
-| [**Turn-1 Reconciler & KG Skeleton**](src/hooks/lazy_plugin_bootstrap.py) | `< 1 ms` warm | Initializes empty [knowledge_graph.seed.json](resources/knowledge_graph.seed.json) skeleton (`0` pre-loaded nodes), backs up prior customizations (`--backup-existing`), merges legacy configs (`--merge-legacy`) |
-| [**Zero-Permission Sidecars**](sidecars.json) | 3 Sidecars | [AuxPane Dashboard](sidecars/autonomy-dashboard/sidecar.json), [KG CDC Watcher](sidecars/kg_cdc_watcher/sidecar.json), and [Nightly Dreaming](sidecars/daily-nightly-dreaming-engine/sidecar.json), all zero-permission |
-| [**Lifecycle & Subagent Hooks**](hooks.json) | 9 Hooks | 4 root `ParseHooks` events ([hooks.json](hooks.json)) + 5 subagent-scoped `hooks.json` guards across all 5 custom subagents (`GOLDFISH-RO-1` & `force_ask`) |
+| [**Fail-Closed Wrapper & Router v5.1**](src/hooks/run_hook_safe.sh) | `< 1 ms` | Fail-closed POSIX wrapper ([run_hook_safe.sh](src/hooks/run_hook_safe.sh)) with isolated `PYTHONPYCACHEPREFIX`, strict proactive bypass, [execution_mode_router.py](src/hooks/execution_mode_router.py) `v5.1`, and `PostToolUse` [post_edit_sanity_guard.py](src/hooks/post_edit_sanity_guard.py) |
+| [**SessionStart Reconciler & KG Skeleton**](src/hooks/lazy_plugin_bootstrap.py) | `< 1 ms` warm | Initializes empty [knowledge_graph.seed.json](resources/knowledge_graph.seed.json) skeleton (`0` pre-loaded nodes), symlink-safe `flock` warm cache ([kg_serving_cache.py](src/knowledge_graph/kg_serving_cache.py)), legacy backup/merge (`--backup-existing`, `--merge-legacy`) |
+| [**Sandboxed Sidecars**](sidecars.json) | 3 Sidecars | [AuxPane Dashboard](sidecars/autonomy-dashboard/sidecar.json), [KG CDC Watcher](sidecars/kg_cdc_watcher/sidecar.json), and [Nightly Dreaming](sidecars/daily-nightly-dreaming-engine/sidecar.json), each declaring explicit `sandbox` limits and portable [runtime_paths.py](src/utils/runtime_paths.py) |
+| [**Lifecycle & Subagent Hooks**](hooks.json) | 11 Hooks | 6 root `ParseHooks` events ([hooks.json](hooks.json): `SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`) + 5 subagent-scoped `hooks.json` guards (`GOLDFISH-RO-1`, `force_ask`, `IML-V2`, `#T5e`/`IMP-01`/`IMP-02`/`IMP-07`) |
 | [**Two-Tier PD-Q Skills**](AGENT_DIRECTORY.md) | 20 Skills | 7 Tier-1 always-on skills in [skills.json](skills.json) (`-58%` token drop) + 13 Tier-2 skills activated dynamically by [kg_pre_invocation_hook.py](src/hooks/kg_pre_invocation_hook.py) |
-| [**Arm B Sentinel Rules**](rules.json) | 3 Rules | [GEMINI.md](rules/GEMINI.md), [AGENTS.md](rules/AGENTS.md), and [no-bullshit.md](rules/no-bullshit.md) (`< 7 KB` total, `Gemini 4 Argon` & `Claude 5.5` GA catalog) |
-| [**14-Pillar Engine & Benchmark**](src/autonomy_engine/) | 35 Modules | P0/P1 circuit breakers, Wave-12 slim kernels, [run_ab_benchmark.py](scripts/run_ab_benchmark.py), [BM25F + Graph-RAG](src/knowledge_graph/), [OKF v0.2 kb/](kb/), and 95-digest IP auditor |
-| [**Eager-Loaded MCP Servers**](mcp_config.json) | 10 Servers | [mcp_config.json](mcp_config.json) & [.mcp.json](.mcp.json) with native `${PLUGIN_ROOT}` expansion and `alwaysLoad: true` |
+| [**Sentinel & Conditional Rules**](rules.json) | 6 Rules | 3 `always_on` rules ([GEMINI.md](rules/GEMINI.md), [AGENTS.md](rules/AGENTS.md), [no-bullshit.md](rules/no-bullshit.md)) + 3 `model_decision` rules (Architecture/Owl DAG, Workspace Docs/Slides, Eval/Benchmarks) |
+| [**Autonomy Engine, Guards & Benchmark**](src/) | 66 Modules | P0/P1 circuit breakers, Stop-gate [v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py), [adaptive_surfacing_engine.py](src/autonomy_engine/adaptive_surfacing_engine.py), [cloud_calculators.py](src/autonomy_engine/cloud_calculators.py), [render_bento_topology.py](src/diagram_renderer/render_bento_topology.py), [run_ab_benchmark.py](scripts/run_ab_benchmark.py), OKF SHACL + 1-hop diffusion, and 95-digest IP auditor |
+| [**Eager-Loaded MCP Servers**](mcp_config.json) | 10 Servers | [mcp_config.json](mcp_config.json) & [.mcp.json](.mcp.json) with `<=64`-char tool names, native `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` expansion, zero-dep stdlib fallbacks, and `alwaysLoad: true` |
 
 ---
 
 ## 🧪 Verification, A/B Benchmark & Clean-Room Audit
 
-Run the hermetic verification suite and A/B benchmark self-test (zero bytecode, zero Web Hub files, 95-digest + regex Google IP clean-room certification across all tracked files and `git log -p`, E2E Dreaming & Anti-Overfitting lifecycle, copy-paste deployment & legacy backup/merge verification):
+Run the hermetic 49-test verification suite, clean-room IP analyzer, and 28-task A/B benchmark self-test (zero bytecode, zero Web Hub files, 95-digest clean-room IP check, E2E Dreaming & Anti-Overfitting lifecycle, `v1.6.0` adversarial security regression matrix, and `--profile full|core` install verification):
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -v
+PYTHONDONTWRITEBYTECODE=1 python3 -B src/hooks/black_hat_analyzer.py --target .
 PYTHONDONTWRITEBYTECODE=1 python3 -B scripts/run_ab_benchmark.py --self-test
 ```
