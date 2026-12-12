@@ -1,12 +1,12 @@
-# Antigravity Customizations Suite (v1.5.3)
+# Antigravity Customizations Suite (v1.6.0)
 
-**Release:** `v1.5.3` · **Tests:** `42/42 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
+**Release:** `v1.6.0` · **Tests:** `42/42 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
 
 **Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [All Prompts](DEPLOY_PROMPT.md) · [4 Domain Packs](#-all-in-one-plugin-role-bundle--4-modular-domain-plugin-packs) · [Included Components](#-what-is-included-v152--v390-clean-room-sync--wave-12-upgrades) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
 
 * **Complete 7-Primitive Customizations Suite**: Ships [plugin.json](plugin.json) (20 discovery keywords), [20 PD-Q Skills](skills/) (7 Tier-1 in [skills.json](skills.json)), [5 Native-Tool Subagents](agents/) with 5/5 scoped `hooks.json`, [3 Arm B Rules](rules/), 4-event `ParseHooks` [hooks.json](hooks.json) (`PreInvocation`, `PostInvocation`, `PreToolUse`, `Stop`) with [run_hook_safe.sh](src/hooks/run_hook_safe.sh) and Turn-1 [lazy_plugin_bootstrap.py](src/hooks/lazy_plugin_bootstrap.py), [10 Eager MCP Servers](mcp_config.json), and [3 Zero-Permission Sidecars](sidecars.json).
 * **Synchronized `v3.9.0` Governance, Benchmark Runner & Safe Legacy Merge**: Includes [4 Modular Domain Packs](plugins/), `PostInvocation` [UX Verification Holdback](src/hooks/black_hat_in_progress_ux_hook.py), `v4.18` Adaptive `K=1..3` `[SHARD:<id>]` Multi-Goldfish -> Holistic Judge + `GOLDFISH-RO-1` + `"force_ask"` mediation, the turnkey 28-task [Paired A/B Benchmark Runner](scripts/run_ab_benchmark.py), automatic backup and non-destructive merge of prior user customizations (`--backup-existing` and `--merge-legacy`), and the [Enterprise Role Bundle](_agents/bundles/enterprise_architect/bundle-antigravity-customizations.json), with zero Web Hub server or proxy bloat.
-* **Cross-Harness Ready**: Installs in one command across **Antigravity CLI** (`agy` `v1.5.3+`), **Antigravity 2.0 IDE / Web** (`v2.29.1+`), **Claude Code** (`claude`), **Cursor**, **Windsurf**, **Google Cloud Code**, and any MCP-compatible harness.
+* **Cross-Harness Ready**: Installs in one command across **Antigravity CLI** (`agy` `v1.6.0+`), **Antigravity 2.0 IDE / Web** (`v2.29.1+`), **Claude Code** (`claude`), **Cursor**, **Windsurf**, **Google Cloud Code**, and any MCP-compatible harness.
 
 ---
 
@@ -17,7 +17,7 @@
 Paste this prompt directly into **Antigravity 2.0 IDE / Web**, **Antigravity CLI**, **Claude Code**, **Cursor**, **Windsurf**, or **Cloud Code** (4 additional modular, legacy-merge, and rollback prompts are in [DEPLOY_PROMPT.md](DEPLOY_PROMPT.md)):
 
 ```text
-Deploy and verify the Antigravity Customizations Suite (v1.5.3) without interactive
+Deploy and verify the Antigravity Customizations Suite (v1.6.0) without interactive
 prompts, safely backing up and reviewing any pre-existing user customizations:
 
 1. Clone or update the clean-room repository into ~/antigravity-customizations:
@@ -43,7 +43,7 @@ prompts, safely backing up and reviewing any pre-existing user customizations:
    --merge-legacy --home "$HOME"`, and output a 3-column verification table.
 ```
 
-### Option A: Antigravity CLI (`agy`) & Antigravity 2.0 (Core v2.29.1+ / CLI v1.5.3+)
+### Option A: Antigravity CLI (`agy`) & Antigravity 2.0 (Core v2.29.1+ / CLI v1.6.0+)
 
 ```bash
 # Install directly via native Antigravity plugin manager:
@@ -93,7 +93,7 @@ To prevent an all-or-nothing toggle in the Antigravity UI **Plugins** page, this
 
 ---
 
-## 📦 What Is Included (`v1.5.3` — `v3.9.0` Clean-Room Sync & Wave-12 Upgrades)
+## 📦 What Is Included (`v1.6.0` — `v3.9.0` Clean-Room Sync & Wave-12 Upgrades)
 
 | Component | Count | Capabilities |
 | :--- | :--- | :--- |

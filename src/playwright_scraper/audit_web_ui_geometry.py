@@ -58,12 +58,22 @@ def _rects_overlap(a: Tuple[float, float, float, float], b: Tuple[float, float, 
     return not (ax + aw <= bx or bx + bw <= ax or ay + ah <= by or by + bh <= ay)
 
 
+HOST_INJECTED_THEME_VARS = frozenset({
+    "--background", "--content", "--card", "--sidebar",
+    "--card-border", "--border",
+    "--foreground", "--muted-foreground", "--placeholder", "--code-foreground",
+    "--primary", "--primary-foreground", "--secondary", "--secondary-foreground",
+    "--accent", "--link", "--success", "--warning", "--error",
+    "--chart-1", "--chart-2", "--chart-3", "--chart-4", "--chart-5", "--chart-6",
+})
+
+
 def audit_html_and_svg_content(html_content: str) -> Dict[str, Any]:
     """Audits HTML/SVG markup for geometry collisions, unclosed tags, and undefined CSS variables."""
     issues: List[Dict[str, Any]] = []
 
-    # 1. Check undefined CSS variables var(--*)
-    defined_vars = set(re.findall(r"(--[a-zA-Z0-9_-]+)\s*:", html_content))
+    # 1. Check undefined CSS variables var(--*), honoring Antigravity host-injected semantic tokens
+    defined_vars = set(re.findall(r"(--[a-zA-Z0-9_-]+)\s*:", html_content)) | HOST_INJECTED_THEME_VARS
     used_vars = re.findall(r"var\(\s*(--[a-zA-Z0-9_-]+)\s*(?:,\s*([^)]+))?\)", html_content)
     for var_name, fallback in used_vars:
         if var_name not in defined_vars and not (fallback and fallback.strip()):

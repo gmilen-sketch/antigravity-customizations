@@ -2,7 +2,7 @@
 """
 Role: Clean-Room Paired A/B Benchmark Orchestrator for Antigravity Customizations Suite (v1.5.0).
 Purpose: Evaluates Vanilla Antigravity (Arm A, zero customizations) against Customized Antigravity
-  (Arm B, v1.5.0 Core 2.29.1 + CLI 1.5.3 + 4-Hook Adaptive Governance + 20 PD-Q Skills)
+  (Arm B, v1.5.0 Core 2.29.1 + CLI 1.6.0 + 4-Hook Adaptive Governance + 20 PD-Q Skills)
   under strict ceteris-paribus controls (identical model enum, temperature=0.0, wall-clock timeout,
   and isolated HOME/XDG directories) across SWE-bench Verified, Terminal-Bench 2.0 (Harbor), and
   GAIA / TAU-bench tasks. Computes Hake's Normalized Gain g, exact McNemar two-tailed p-value, and
@@ -86,15 +86,22 @@ def build_ceteris_paribus_arm_configs(
     model_enum: int = 354,
     model_id: str = "gemini-4-argon",
     timeout_s: int = 900,
+    retain_failed_transcripts: bool = True,
+    calibrated_timeout_cap_s: int = 1200,
 ) -> Dict[str, Dict[str, Any]]:
     """
-    Constructs isolated Arm A (Vanilla) and Arm B (Customized v1.5.0) daemon environments
-    with identical model checkpoint, temperature=0.0, and timeout.
+    Constructs isolated Arm A (Vanilla) and Arm B (Customized v1.6.0) daemon environments
+    with identical model checkpoint, temperature=0.0, calibrated timeout cap, and
+    failed-run transcript retention.
     """
+    eff_timeout = min(max(60, int(timeout_s)), int(calibrated_timeout_cap_s))
     arm_a_home = os.path.join(base_dir, "arm_a_vanilla")
     arm_b_home = os.path.join(base_dir, "arm_b_custom")
+    retention_dir = os.path.join(base_dir, "retained_failed_transcripts") if retain_failed_transcripts else ""
     os.makedirs(arm_a_home, exist_ok=True)
     os.makedirs(arm_b_home, exist_ok=True)
+    if retention_dir:
+        os.makedirs(retention_dir, exist_ok=True)
 
     arm_b_kg_path = os.path.join(arm_b_home, "knowledge_graph.json")
     arm_b_warm_path = os.path.join(arm_b_home, "agw_kg_warm_cache.json")
@@ -104,7 +111,9 @@ def build_ceteris_paribus_arm_configs(
         "model_enum": model_enum,
         "model_id": model_id,
         "temperature": 0.0,
-        "timeout_s": timeout_s,
+        "timeout_s": eff_timeout,
+        "retain_failed_transcripts": retain_failed_transcripts,
+        "failed_transcript_dir": retention_dir,
     }
     return {
         "arm_a_vanilla": {
@@ -356,7 +365,7 @@ def run_self_test() -> Dict[str, Any]:
     )
     return {
         "verdict": "PASS" if passed else "FAIL",
-        "version": "1.5.3",
+        "version": "1.6.0",
         "gate_g15_control_check": ctrl,
         "empty_kg_skeleton_default_verified": empty_kg_skeleton_verified,
         "ceteris_paribus_verified": ceteris_paribus_verified,

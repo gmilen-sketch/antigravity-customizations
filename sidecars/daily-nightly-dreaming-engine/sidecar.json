@@ -5,11 +5,19 @@
     "agentapi",
     "new-conversation",
     "--model=pro",
-    "Execute the Daily Nightly Dreaming, Bitemporal Knowledge Graph Consolidation (ACT-R power-law decay), and 14-Pillar Anti-Overfitting Verification pass across workspace transcripts using python3 -B ~/.gemini/config/plugins/antigravity-customizations/src/knowledge_graph/dreaming_engine.py (or ${PLUGIN_ROOT}/src/knowledge_graph/dreaming_engine.py) and python3 -B ~/.gemini/config/plugins/antigravity-customizations/src/autonomy_engine/anti_overfitting_gate.py."
+    "Execute the Daily Nightly Dreaming, Bitemporal Knowledge Graph Consolidation (ACT-R power-law decay), Empirical-Bayes Adaptive Surfacing calibration, and 14-Pillar Anti-Overfitting Verification pass across workspace transcripts using python3 -B ~/.gemini/config/plugins/antigravity-customizations/src/knowledge_graph/dreaming_engine.py (or ${PLUGIN_ROOT}/src/knowledge_graph/dreaming_engine.py), python3 -B ${PLUGIN_ROOT}/src/autonomy_engine/adaptive_surfacing_engine.py --calibrate, and python3 -B ${PLUGIN_ROOT}/src/autonomy_engine/anti_overfitting_gate.py."
   ],
   "restart_policy": "always",
   "display_name": "DAILY NIGHTLY DREAMING ENGINE",
-  "description": "Scheduled Nightly Dreaming Engine (00:30 UTC) that consolidates Bitemporal Knowledge Graph memory, applies ACT-R power-law node decay, runs the 8-Mutant Saboteur anti-overfitting gate, and pre-warms the shared-memory cache.",
+  "description": "Scheduled Nightly Dreaming Engine (00:30 UTC) that consolidates Bitemporal Knowledge Graph memory, applies ACT-R power-law node decay, calibrates Adaptive Surfacing priors, runs the 8-Mutant Saboteur anti-overfitting gate, and pre-warms the portable serving cache.",
+  "sandbox": {
+    "read_only_paths": [
+      "${PLUGIN_ROOT}"
+    ],
+    "read_write_paths": [
+      "${PLUGIN_DATA}"
+    ]
+  },
   "env": {
     "ANTIGRAVITY_PROJECT_ID": "automations",
     "PLUGIN_ROOT": "${PLUGIN_ROOT}",

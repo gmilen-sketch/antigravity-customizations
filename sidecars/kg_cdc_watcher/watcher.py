@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 """
-Clean-Room Streaming CDC File Event Watcher Sidecar Daemon (`kg_cdc_watcher`).
-Monitors workspace and skill file modifications and appends structured
-change-data-capture events to the Bitemporal Knowledge Graph event stream.
+Role: Clean-Room Streaming CDC File Event Watcher Sidecar Daemon (`kg_cdc_watcher` v1.6.0).
+Purpose: Monitors workspace and skill file modifications and appends structured
+  change-data-capture events to the sandbox-safe `${PLUGIN_DATA}/kg_cdc_events.jsonl`
+  event stream via `src/utils/runtime_paths.py` (never writing outside allowed sandbox paths).
+How It Is Used: Launched as a sidecar via `sidecars/kg_cdc_watcher/sidecar.json`,
+  or tested via `PYTHONDONTWRITEBYTECODE=1 python3 -B sidecars/kg_cdc_watcher/watcher.py --self-test`.
 """
 
 import argparse
@@ -16,6 +19,11 @@ sys.dont_write_bytecode = True
 
 SIDECAR_DIR = pathlib.Path(__file__).resolve().parent
 REPO_ROOT = SIDECAR_DIR.parent.parent
+SRC_DIR = REPO_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
+
+from utils.runtime_paths import resolve_kg_cdc_events_path
 
 IGNORED_DIRS = {
     "node_modules", "venv", ".venv", "env", "__pycache__",
@@ -64,7 +72,7 @@ def scan_once(watch_dirs: list, seen_mtimes: dict, cdc_log_path: pathlib.Path) -
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Knowledge Graph CDC Watcher Sidecar")
+    parser = argparse.ArgumentParser(description="Knowledge Graph CDC Watcher Sidecar (v1.6.0)")
     parser.add_argument("--self-test", action="store_true", help="Run hermetic self-test and exit")
     args = parser.parse_args()
 
@@ -86,12 +94,12 @@ def main() -> int:
         str(REPO_ROOT / "src"),
         os.path.expanduser("~/.gemini/config/skills"),
     ]
-    cdc_log = pathlib.Path("/dev/shm/kg_cdc_events.jsonl") if os.path.isdir("/dev/shm") else (REPO_ROOT / "kg_cdc_events.jsonl")
+    cdc_log = resolve_kg_cdc_events_path(ensure_dir=True)
     seen_mtimes: dict = {}
-    sys.stderr.write("[kg_cdc_watcher] Running real-time CDC watcher...\n")
+    scan_once(watch_dirs, seen_mtimes, cdc_log)
     while True:
+        time.sleep(5)
         scan_once(watch_dirs, seen_mtimes, cdc_log)
-        time.sleep(30)
 
 
 if __name__ == "__main__":

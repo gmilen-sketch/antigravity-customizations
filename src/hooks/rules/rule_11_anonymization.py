@@ -1,13 +1,58 @@
 #!/usr/bin/env python3
-"""Rule 11: Clean-Room Path, Code-Fence-Safe PII Scrubber & Secret Anonymization Gate (`AGW-W12-07`)."""
+"""Rule 11: Clean-Room Path, Code-Fence-Safe PII Scrubber & External Draft Sanitization Gate (v1.6.0).
+
+Role:
+  PreToolUse Outbound Privacy & Local External-Draft Sanitizer (`src/hooks/rules/rule_11_anonymization.py`).
+
+Purpose:
+  1. Scrubs local workstation home paths and non-example email addresses across prose while
+     preserving fenced code blocks (`redact_code_safe_pii_and_partition_spool`).
+  2. Simulates full post-edit file contents across `write_file` (including `Append=True`),
+     `edit_file`, `replace_file_content`, and `multi_replace_file_content` on local external
+     customer/partner drafts (`.md`, `.txt`, `.eml`, `.html`), blocking raw workstation/temp
+     paths and bare 9-to-16 digit cloud project numbers (including `projects/<num>/...` and
+     Markdown table cells).
+
+How It Is Used:
+  - Imported by `src/hooks/sentinel_dispatch.py` on file write/edit `PreToolUse` events.
+"""
 import hashlib
 import os
 import re
-from typing import Dict, Any, List, Optional
+from typing import Any, Dict, List, Optional
 
 _HOME_PATH_RE = re.compile(r"(?:/[A-Za-z0-9_.-]+)*/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+")
 _EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
 _SAFE_DOMAINS = {"example.com", "example.org", "localhost", "users.noreply.github.com"}
+
+_EXTERNAL_DRAFT_EXTS = (".md", ".txt", ".eml", ".html")
+_EXTERNAL_PATH_HINT_RE = re.compile(
+    r"(?:external|customer|partner|client|outreach|proposal|email[_-]?draft)",
+    re.IGNORECASE,
+)
+_EXTERNAL_HEADER_HINT_RE = re.compile(
+    r"(?:\[External\]|^Subject:|^To:\s+\S+@|\bDear\s+[A-Z])",
+    re.IGNORECASE | re.MULTILINE,
+)
+_BARE_PROJECT_NUMBER_RE = re.compile(
+    r"(?:\b(?:project[_\s-]*(?:number|id)|gcp[_\s-]*project|account)\s*[:=#|]?\s*[`*_'\"]*(\d{9,16})\b"
+    r"|\bprojects/(\d{9,16})(?:/|\b)"
+    r"|\|\s*[`*_'\"]*(\d{9,16})[`*_'\"]*\s*\|)",
+    re.IGNORECASE,
+)
+_INTERNAL_PATH_OR_TMP_RE = re.compile(
+    r"(?:/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+|/dev/shm/[A-Za-z0-9_.-]+|/tmp/[A-Za-z0-9_.-]+)"
+)
+_WRITE_AND_EDIT_TOOLS = frozenset({
+    "write_to_file",
+    "replace_file_content",
+    "multi_replace_file_content",
+    "write_file",
+    "edit_file",
+    "Write",
+    "Edit",
+    "MultiEdit",
+})
 
 
 def redact_code_safe_pii_and_partition_spool(
@@ -44,7 +89,6 @@ def redact_code_safe_pii_and_partition_spool(
     cleaned_parts: List[str] = []
     for part in parts:
         if part.startswith("```") and part.endswith("```"):
-            # Inside code blocks, only scrub raw workstation home paths while preserving code syntax
             home_hits = len(_HOME_PATH_RE.findall(part))
             if home_hits:
                 redactions += home_hits
@@ -63,20 +107,98 @@ def redact_code_safe_pii_and_partition_spool(
     }
 
 
+def simulate_post_edit_content(tool_name: str, tool_args: Dict[str, Any], target_path: str) -> str:
+    """Simulates full post-edit text across write (incl. Append=True), edit, and multi-replace tools."""
+    existing = ""
+    expanded = os.path.expanduser(target_path) if target_path else ""
+    if expanded and os.path.isfile(expanded):
+        try:
+            with open(expanded, "r", encoding="utf-8", errors="ignore") as fh:
+                existing = fh.read()
+        except OSError:
+            existing = ""
+
+    if tool_name in ("write_file", "write_to_file", "Write"):
+        content = str(tool_args.get("Content") or tool_args.get("content") or tool_args.get("CodeContent") or "")
+        return (existing + content) if tool_args.get("Append") is True else content
+
+    simulated = existing
+    chunks = tool_args.get("ReplacementChunks") or tool_args.get("Edits") or tool_args.get("edits")
+    if isinstance(chunks, list) and chunks:
+        for ch in chunks:
+            if not isinstance(ch, dict):
+                continue
+            old_s = str(ch.get("TargetContent") or ch.get("Target") or ch.get("old_string") or "")
+            new_s = str(ch.get("ReplacementContent") or ch.get("Replacement") or ch.get("new_string") or "")
+            if old_s and old_s in simulated:
+                simulated = simulated.replace(old_s, new_s)
+            else:
+                simulated = simulated + "\n" + new_s
+        return simulated
+
+    old_s = str(tool_args.get("Target") or tool_args.get("TargetContent") or tool_args.get("old_string") or "")
+    new_s = str(tool_args.get("Replacement") or tool_args.get("ReplacementContent") or tool_args.get("new_string") or "")
+    if existing and old_s and old_s in existing:
+        return existing.replace(old_s, new_s)
+    return existing + "\n" + new_s
+
+
+def is_local_external_draft(target_path: str, text: str) -> bool:
+    """Detects local `.md`/`.txt`/`.eml`/`.html` drafts intended for external customer/partner audiences."""
+    low = (target_path or "").lower()
+    if not low.endswith(_EXTERNAL_DRAFT_EXTS):
+        return False
+    if _EXTERNAL_PATH_HINT_RE.search(low):
+        return True
+    if low.endswith(".eml") or _EXTERNAL_HEADER_HINT_RE.search((text or "")[:800]):
+        return True
+    return False
+
+
+def check_local_external_draft_sanitization(
+    target_path: str,
+    post_edit_text: str,
+) -> Optional[Dict[str, str]]:
+    """Blocks raw workstation/temp paths and bare 9-to-16 digit cloud project numbers in external drafts."""
+    if not is_local_external_draft(target_path, post_edit_text):
+        return None
+    findings: List[str] = []
+    m_path = _INTERNAL_PATH_OR_TMP_RE.search(post_edit_text or "")
+    if m_path:
+        findings.append(f"raw workstation/temp path `{m_path.group(0)}`")
+    m_num = _BARE_PROJECT_NUMBER_RE.search(post_edit_text or "")
+    if m_num:
+        matched_num = next((g for g in m_num.groups() if g), m_num.group(0))
+        findings.append(f"bare 9-16 digit cloud project number `{matched_num}`")
+    if findings:
+        return {
+            "decision": "deny",
+            "reason": (
+                f"Rule 11 External Draft Sanitization: Blocked write to external draft "
+                f"'{os.path.basename(target_path)}' containing {', '.join(findings)}. "
+                "Redact internal paths and numeric project identifiers before saving."
+            ),
+        }
+    return None
+
+
 def check(tool_name: str, tool_args: Dict[str, Any]) -> Optional[Dict[str, str]]:
-    if tool_name in ("write_to_file", "replace_file_content", "write_file", "edit_file"):
-        target = str(tool_args.get("TargetFile", tool_args.get("Path", "")))
-        content = (
-            str(tool_args.get("CodeContent", ""))
-            + str(tool_args.get("ReplacementContent", ""))
-            + str(tool_args.get("Content", ""))
-            + str(tool_args.get("Replacement", ""))
-        )
+    if tool_name in _WRITE_AND_EDIT_TOOLS:
+        target = str(
+            tool_args.get("TargetFile")
+            or tool_args.get("Path")
+            or tool_args.get("file_path")
+            or ""
+        ).strip()
+        post_text = simulate_post_edit_content(tool_name, tool_args, target)
         home_dir = os.path.expanduser("~")
         if "/public/" in target or "README.md" in target:
-            if home_dir and len(home_dir) > 6 and home_dir in content:
+            if home_dir and len(home_dir) > 6 and home_dir in post_text:
                 return {
-                    "decision": "block",
+                    "decision": "deny",
                     "reason": "Rule 11 Violation: Hardcoded local workstation path detected in shared/public artifact.",
                 }
+        draft_res = check_local_external_draft_sanitization(target, post_text)
+        if draft_res is not None:
+            return draft_res
     return None

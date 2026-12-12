@@ -1087,8 +1087,10 @@ def run_pre_invocation_grounding(
     session_id: str = "live-session",
     root_conversation_id: str = "",
     cwd: str = "",
+    transcript_path: str = "",
+    model_name: str = "",
 ) -> Dict[str, Any]:
-    """Executes live PreInvocation KG + OKF v0.2 + 20-Skill grounding."""
+    """Executes live PreInvocation KG + OKF v0.2 + 20-Skill + #T5e + JIT Relay + Adaptive Surfacing grounding."""
     clean_prompt = strip_canary_headers(prompt_text or "")
     mode_info = classify_execution_mode(clean_prompt, cwd=cwd)
     kg_data = load_kg()
@@ -1126,6 +1128,29 @@ def run_pre_invocation_grounding(
                 f"  * Invariant: Read SKILL.md via read_file before executing scripts or CLI tools belonging to `{sname}`."
             )
 
+    # Coalesced Mid-Turn JIT Relay & Model-Aware #T5e Context Handoff
+    try:
+        from context_handoff_and_jit import assess_t5e_context_pressure, consume_posttool_jit_relay
+        jit_line = consume_posttool_jit_relay(root_conversation_id or session_id)
+        if jit_line:
+            msg_lines.append(jit_line)
+        if transcript_path:
+            t5e = assess_t5e_context_pressure(transcript_path=transcript_path, model_name=model_name)
+            if t5e.get("banner"):
+                msg_lines.append(t5e["banner"])
+    except (ImportError, OSError, ValueError):
+        msg_lines = msg_lines
+
+    # Adaptive Output Surfacing (injected only on substantive prompts or active context to keep idle turns `{}`)
+    if mode_info["mode"] != "SWE_BENCHMARK_MODE" and (msg_lines or len(clean_prompt.split()) >= 8):
+        try:
+            from autonomy_engine.adaptive_surfacing_engine import format_pre_invocation_surfacing_lines
+            surf_block = format_pre_invocation_surfacing_lines(clean_prompt)
+            if surf_block:
+                msg_lines.append(surf_block)
+        except (ImportError, OSError, ValueError):
+            msg_lines = msg_lines
+
     rendered = scrub("\n".join(msg_lines)) if msg_lines else ""
     return {
         "session_id": session_id,
@@ -1147,6 +1172,14 @@ def main() -> None:
         payload = json.loads(raw) if raw.strip() else {}
     except Exception:
         payload = {}
+
+    try:
+        from execution_mode_router import is_native_proactive_hook_payload
+        if is_native_proactive_hook_payload(payload):
+            print(json.dumps({}))
+            return
+    except ImportError:
+        payload = payload
 
     transcript_path = str(payload.get("transcriptPath") or payload.get("transcript_path") or "")
     root_conversation_id = extract_root_conversation_id(payload)

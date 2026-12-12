@@ -507,10 +507,50 @@ def normalize_file_schema_args_for_rules(tool_name: str, tool_args: Dict[str, An
     return normalize_dual_tool_schema_payload(tool_name, tool_args)["args"]
 
 
+def evaluate_post_tool_call(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """PostToolUse sensor: runs <3ms Python sanity guard (overwriteResult) & coalesced Mid-Turn JIT relay."""
+    if not isinstance(payload, dict):
+        return {}
+    try:
+        from execution_mode_router import is_native_proactive_hook_payload
+        if is_native_proactive_hook_payload(payload):
+            return {}
+    except ImportError:
+        return {}
+
+    norm = normalize_hook_payload(payload)
+    root_cid = str(norm.get("rootConversationId") or norm.get("conversationId") or "")
+    tool_name = str(norm.get("toolName") or "")
+    result_text = str(payload.get("result") or payload.get("toolResult") or "")
+
+    # 1. Record coalesced Mid-Turn JIT CLI error signal for next PreInvocation
+    try:
+        from context_handoff_and_jit import record_posttool_jit_signal
+        record_posttool_jit_signal(root_cid, tool_name, result_text)
+    except (ImportError, OSError, ValueError):
+        root_cid = root_cid
+
+    # 2. Run <3ms Post-Edit Python Sanity Guard via overwriteResult
+    try:
+        from post_edit_sanity_guard import check_post_edit_payload
+        edit_res = check_post_edit_payload(payload)
+        if isinstance(edit_res, dict) and edit_res.get("overwriteResult"):
+            return edit_res
+    except (ImportError, OSError, ValueError):
+        return {}
+    return {}
+
+
 def evaluate_tool_call(payload: Dict[str, Any]) -> Dict[str, Any]:
     event_name = str(payload.get("hookEventName") or payload.get("event") or "")
     if event_name in ("PostToolUse", "post-tool-use"):
-        return {}
+        return evaluate_post_tool_call(payload)
+    try:
+        from execution_mode_router import is_native_proactive_hook_payload
+        if is_native_proactive_hook_payload(payload):
+            return {"decision": "allow"}
+    except ImportError:
+        event_name = event_name
 
     norm_payload = normalize_hook_payload(payload)
     raw_tool_name = str(norm_payload.get("toolName") or norm_payload.get("tool_name") or "")
@@ -528,22 +568,45 @@ def evaluate_tool_call(payload: Dict[str, Any]) -> Dict[str, Any]:
     root_cid = str(norm_payload.get("rootConversationId") or "")
     transcript_path = str(norm_payload.get("transcriptPath") or norm_payload.get("transcript_path") or "")
 
-    # 1. GOLDFISH-RO-1 (Case S) read-only investigator enforcement
+    # 1. GOLDFISH-RO-1 (Case S) read-only investigator enforcement (with IMP-07 AST slow-path)
     gf_res = enforce_goldfish_readonly_command(raw_tool_name, raw_args, agent_name=agent_name, conversation_id=conv_id)
     if gf_res is not None:
-        return gf_res
+        if raw_tool_name in ("run_command", "Bash", "bash"):
+            try:
+                from context_handoff_and_jit import goldfish_py_ast_allows_readonly
+                if goldfish_py_ast_allows_readonly(str(raw_args.get("CommandLine") or raw_args.get("command") or "")):
+                    gf_res = None
+            except (ImportError, SyntaxError, ValueError):
+                gf_res = gf_res
+        if gf_res is not None:
+            return gf_res
 
     # 2. Schedule cron livelock guard
     cron_res = check_schedule_cron_daemon_guard(raw_tool_name, raw_args)
     if cron_res is not None:
         return cron_res
 
-    # 3. Reactive polling & L3 identical-command anti-spin guards
+    # 3. Reactive polling, L3 anti-spin, IMP-01 wave cap & IMP-02 compaction handoff guards
     tail_steps = (
         norm_payload.get("transcriptSteps")
         if isinstance(norm_payload.get("transcriptSteps"), list)
-        else (_load_recent_transcript_tail(transcript_path) if raw_tool_name in ("run_command", "Bash", "bash", "manage_task", "manage_subagents") else [])
+        else (_load_recent_transcript_tail(transcript_path) if raw_tool_name in ("run_command", "Bash", "bash", "manage_task", "manage_subagents", "invoke_subagent", "write_file", "edit_file", "write_to_file", "replace_file_content") else [])
     )
+    try:
+        from context_handoff_and_jit import check_adversarial_wave_cap, check_compaction_handoff_gate
+        comp_res = check_compaction_handoff_gate(raw_tool_name, raw_args, tail_steps)
+        if comp_res is not None:
+            return comp_res
+        wave_res = check_adversarial_wave_cap(
+            raw_tool_name,
+            raw_args,
+            tail_steps,
+            user_prompt=str(norm_payload.get("userPrompt") or norm_payload.get("lastUserInput") or ""),
+        )
+        if wave_res is not None:
+            return wave_res
+    except (ImportError, OSError, ValueError):
+        tail_steps = tail_steps
     if raw_tool_name in ("manage_task", "manage_subagents"):
         poll_res = check_reactive_wakeup_polling_guard(raw_tool_name, raw_args, tail_steps)
         if poll_res is not None:
@@ -570,8 +633,20 @@ def evaluate_tool_call(payload: Dict[str, Any]) -> Dict[str, Any]:
         rule_tool = raw_tool_name
         rule_args = raw_args
 
+    rule_ctx = {
+        "agentName": agent_name,
+        "role": str(norm_payload.get("role") or ""),
+        "agentType": str(norm_payload.get("agentType") or ""),
+        "subagentType": str(norm_payload.get("subagentType") or ""),
+        "conversationId": conv_id,
+        "rootConversationId": root_cid,
+        "transcriptPath": transcript_path,
+    }
     for mod in RULE_MODULES:
-        res = mod.check(rule_tool, rule_args)
+        try:
+            res = mod.check(rule_tool, rule_args, rule_ctx)
+        except TypeError:
+            res = mod.check(rule_tool, rule_args)
         if res is not None:
             return res
 

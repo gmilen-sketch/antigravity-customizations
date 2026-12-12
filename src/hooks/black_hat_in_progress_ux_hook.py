@@ -442,9 +442,22 @@ def build_verification_banner_markdown(stage_num: int, subagent_cid: str, held_c
     )
 
 
+def _is_native_proactive_payload(payload: Dict[str, Any]) -> bool:
+    if payload.get("hideFromConversationList") is True or payload.get("isProactive") is True:
+        return True
+    for k in ("agentName", "agentType", "subagentType", "workflowId"):
+        v = str(payload.get(k) or "").strip().lower()
+        if any(v == p or v.startswith(p + "_") or v.startswith(p + "-") for p in ("proactive_swarm", "proactive_prep", "forever_swarm")):
+            return True
+    meta = payload.get("metadata")
+    return isinstance(meta, dict) and meta.get("hideFromConversationList") is True
+
+
 def evaluate_post_invocation(payload: Dict[str, Any]) -> Dict[str, Any]:
     """Evaluates Antigravity `PostInvocation` hook payload (`0` model tokens added)."""
     if not isinstance(payload, dict):
+        return {}
+    if _is_native_proactive_payload(payload):
         return {}
     agent_name = str(payload.get("agentName") or payload.get("agent_name") or "").strip().lower()
     if agent_name in _SUBAGENT_AGENT_NAMES:

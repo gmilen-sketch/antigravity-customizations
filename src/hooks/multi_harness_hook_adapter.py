@@ -1,15 +1,18 @@
 #!/usr/bin/env python3
 """
-Role: Universal Multi-Harness Hook Adapter (v1.5.3 Clean-Room Edition).
-Purpose: Bridges Antigravity CLI (`agy`) / Antigravity Core 2.36+ (`PreInvocation`, `PostInvocation`,
-  `PreToolUse`, `Stop`) and non-Google harnesses such as Claude Code (`UserPromptSubmit`,
-  `PreToolUse`, `Stop`), Cursor, Windsurf, and Cloud Code to the 4 core autonomy hooks:
-  1. `kg_pre_invocation_hook.py` (Turn-1 Pinned KV-Cache + 2-Hop KG + 20-Skill Resolver + HookSystemMessage)
-  2. `black_hat_in_progress_ux_hook.py` (PostInvocation zero-token `[!WARNING]` UI verification banner & holdback)
-  3. `sentinel_dispatch.py` (PreToolUse Safety, force_ask mediation, GOLDFISH-RO-1 & Role rewriter)
-  4. `agent_stop_black_hat_gate.py` (v4.18 Adaptive K=1..3 Goldfish -> Holistic Judge Stop Gate)
-  Automatically projects strict `hooks.proto` `protojson` fields under Antigravity Core 2.36+ while
-  preserving `hookSpecificOutput` and diagnostic fields when Claude Code harness mode is active.
+Role: Universal Multi-Harness Hook Adapter (v1.6.0 Clean-Room Edition).
+Purpose: Bridges Antigravity CLI (`agy` 1.5.21+) / Antigravity Core 2.38+ (`SessionStart`,
+  `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse` with `overwriteResult`, `Stop`)
+  and non-Google harnesses such as Claude Code (`UserPromptSubmit`, `PreToolUse`, `PostToolUse`,
+  `Stop`), Cursor, Windsurf, and Cloud Code to the core autonomy hooks:
+  1. `lazy_plugin_bootstrap.py` (`SessionStart` one-time workspace bootstrap)
+  2. `kg_pre_invocation_hook.py` (Turn-1 Pinned KV-Cache + 2-Hop KG + Adaptive Surfacing + #T5e + JIT Relay)
+  3. `black_hat_in_progress_ux_hook.py` (`PostInvocation` zero-token `[!WARNING]` banner & holdback)
+  4. `sentinel_dispatch.py` (`PreToolUse` Safety, `force_ask`, `GOLDFISH-RO-1`, IML-V2 + `PostToolUse` Python Sanity & JIT Sensor)
+  5. `agent_stop_black_hat_gate.py` (`v4.21` Risk-Tiered Fast-Path + Adaptive Goldfish -> Judge Stop Gate)
+  Automatically projects strict `hooks.proto` `protojson` fields under Antigravity Core 2.36–2.38+
+  while preserving `hookSpecificOutput` and diagnostic fields under Claude Code, and fast-path
+  bypasses Native Proactive Swarm payloads (`hideFromConversationList`).
 How It Is Used: Invoked via `./src/hooks/run_hook_safe.sh ./src/hooks/multi_harness_hook_adapter.py --event <mode>`.
 """
 
@@ -40,7 +43,7 @@ TOOL_NAME_MAP = {
 
 ANTIGRAVITY_ALLOWED_RESULT_KEYS = {
     "PreToolUse": frozenset({"decision", "reason", "overwrite", "permissionOverrides"}),
-    "PostToolUse": frozenset(),
+    "PostToolUse": frozenset({"overwriteResult"}),
     "PreInvocation": frozenset({"injectSteps", "terminationBehavior"}),
     "PostInvocation": frozenset({"injectSteps", "terminationBehavior"}),
     "Stop": frozenset({"decision", "reason"}),
@@ -90,7 +93,31 @@ _ANTIGRAVITY_PAYLOAD_KEYS = frozenset({
     "terminationReason",
     "fullyIdle",
     "continuationActive",
+    "hideFromConversationList",
 })
+
+
+_PROACTIVE_AGENT_PREFIXES = ("proactive_swarm", "proactive_prep", "forever_swarm")
+_READONLY_TOOLS = frozenset({
+    "read_file", "view_file", "Read", "list_dir", "find_by_name",
+    "grep_search", "search_web", "view_file_outline", "view_code_item",
+})
+
+
+def is_native_proactive_payload(raw_payload: Optional[Dict[str, Any]]) -> bool:
+    """Returns True strictly for background Native Proactive Swarm sessions (never matches free-text titles)."""
+    if not isinstance(raw_payload, dict):
+        return False
+    if raw_payload.get("hideFromConversationList") is True or raw_payload.get("isProactive") is True:
+        return True
+    for k in ("agentName", "agentType", "subagentType", "workflowId"):
+        v = str(raw_payload.get(k) or "").strip().lower()
+        if any(v == p or v.startswith(p + "_") or v.startswith(p + "-") for p in _PROACTIVE_AGENT_PREFIXES):
+            return True
+    meta = raw_payload.get("metadata")
+    if isinstance(meta, dict) and meta.get("hideFromConversationList") is True:
+        return True
+    return False
 
 
 def detect_target_harness(
@@ -118,7 +145,7 @@ def detect_target_harness(
 
 
 def project_antigravity_hook_result(event_name: str, result: Dict[str, Any]) -> Dict[str, Any]:
-    """Projects a hook result strictly to valid `hooks.proto` protojson keys for Antigravity Core 2.36+."""
+    """Projects a hook result strictly to valid `hooks.proto` protojson keys for Antigravity Core 2.36–2.38+."""
     allowed = ANTIGRAVITY_ALLOWED_RESULT_KEYS.get(event_name, frozenset())
     if not allowed or not isinstance(result, dict):
         return {}
@@ -128,7 +155,7 @@ def project_antigravity_hook_result(event_name: str, result: Dict[str, Any]) -> 
             continue
         if k == "injectSteps" and (not isinstance(v, list) or not v):
             continue
-        if k in ("reason", "terminationBehavior") and v == "":
+        if k in ("reason", "terminationBehavior", "overwriteResult") and v == "":
             continue
         projected[k] = v
     return projected
@@ -150,9 +177,11 @@ def apply_child_rlimit_as(max_bytes: int = CHILD_RLIMIT_AS_BYTES) -> bool:
 
 def adapt_pre_tool_use(raw_payload: Dict[str, Any], harness: Optional[str] = None) -> Dict[str, Any]:
     """Translates Antigravity / Claude Code / generic PreToolUse payload to Sentinel Dispatcher and back."""
+    if is_native_proactive_payload(raw_payload):
+        return {"decision": "allow"}
     event_name = str(raw_payload.get("hookEventName") or raw_payload.get("event") or "PreToolUse")
     if event_name == "PostToolUse":
-        return {}
+        return adapt_post_tool_use(raw_payload, harness=harness)
 
     tool_call = raw_payload.get("toolCall") if isinstance(raw_payload.get("toolCall"), dict) else {}
     tool_name = raw_payload.get("toolName") or tool_call.get("name") or raw_payload.get("tool_name") or ""
@@ -177,21 +206,53 @@ def adapt_pre_tool_use(raw_payload: Dict[str, Any], harness: Optional[str] = Non
             or "multi-harness-session"
         ),
     }
-    for passthrough_key in ("conversationId", "agentName", "agentType", "subagentType", "role", "transcriptPath", "cwd"):
+    for passthrough_key in ("conversationId", "agentName", "agentType", "subagentType", "role", "transcriptPath", "cwd", "userPrompt", "lastUserInput"):
         if passthrough_key in raw_payload:
             agy_payload[passthrough_key] = raw_payload[passthrough_key]
 
-    proc = subprocess.run(
-        [sys.executable, "-B", os.path.join(HOOKS_DIR, "sentinel_dispatch.py")],
-        input=json.dumps(agy_payload),
-        text=True,
-        capture_output=True,
-        preexec_fn=lambda: apply_child_rlimit_as(CHILD_RLIMIT_AS_BYTES),
-    )
     try:
-        res = json.loads(proc.stdout.strip()) if proc.stdout.strip() else {"decision": "allow"}
-    except Exception:
-        res = {"decision": "allow"}
+        sub_timeout = max(1, int(os.environ.get("AGY_HOOK_SUBPROCESS_TIMEOUT", "15")))
+    except ValueError:
+        sub_timeout = 15
+
+    proc = None
+    exec_err = ""
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-B", os.path.join(HOOKS_DIR, "sentinel_dispatch.py")],
+            input=json.dumps(agy_payload),
+            text=True,
+            capture_output=True,
+            timeout=sub_timeout,
+            preexec_fn=lambda: apply_child_rlimit_as(CHILD_RLIMIT_AS_BYTES),
+        )
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        exec_err = f"{type(exc).__name__}: {exc}"
+
+    if proc is None or proc.returncode != 0 or not proc.stdout.strip():
+        if mapped_tool in _READONLY_TOOLS:
+            res: Dict[str, Any] = {"decision": "allow"}
+        else:
+            if exec_err:
+                err_tail = exec_err
+            elif proc is not None and (proc.stderr or "").strip():
+                err_tail = (proc.stderr or "").strip().splitlines()[-1]
+            else:
+                err_tail = f"exit={proc.returncode if proc is not None else 'error'}"
+            res = {
+                "decision": "force_ask",
+                "reason": f"Sentinel PreToolUse crash fallback (fail-closed for `{mapped_tool or 'unknown'}`): {err_tail[:180]}",
+            }
+    else:
+        try:
+            parsed_res = json.loads(proc.stdout.strip())
+            res = parsed_res if isinstance(parsed_res, dict) else {"decision": "force_ask", "reason": "Non-dict sentinel output"}
+        except ValueError:
+            res = (
+                {"decision": "allow"}
+                if mapped_tool in _READONLY_TOOLS
+                else {"decision": "force_ask", "reason": "Malformed sentinel JSON output (fail-closed)"}
+            )
 
     decision = res.get("decision", "allow")
     reason = res.get("reason") or res.get("message") or ""
@@ -227,8 +288,67 @@ def adapt_pre_tool_use(raw_payload: Dict[str, Any], harness: Optional[str] = Non
     return project_antigravity_hook_result("PreToolUse", agy_out)
 
 
+def adapt_post_tool_use(raw_payload: Dict[str, Any], harness: Optional[str] = None) -> Dict[str, Any]:
+    """Routes PostToolUse payloads (Antigravity & Claude Code) through Post-Edit Sanity Guard & JIT sensor."""
+    if is_native_proactive_payload(raw_payload):
+        return {}
+    target = harness or detect_target_harness(raw_payload, mode="PostToolUse")
+
+    norm_payload = dict(raw_payload) if isinstance(raw_payload, dict) else {}
+    tool_call = norm_payload.get("toolCall") if isinstance(norm_payload.get("toolCall"), dict) else {}
+    raw_tname = str(norm_payload.get("toolName") or tool_call.get("name") or norm_payload.get("tool_name") or "").strip()
+    mapped_tool = TOOL_NAME_MAP.get(raw_tname, raw_tname)
+    raw_targs = norm_payload.get("toolArgs") or tool_call.get("args") or norm_payload.get("tool_input") or {}
+    norm_args = dict(raw_targs) if isinstance(raw_targs, dict) else {}
+    if "file_path" in norm_args and "Path" not in norm_args:
+        norm_args["Path"] = norm_args["file_path"]
+    if mapped_tool:
+        norm_payload["toolName"] = mapped_tool
+        norm_payload["toolArgs"] = norm_args
+        norm_payload["toolCall"] = {"name": mapped_tool, "args": norm_args}
+
+    res: Dict[str, Any] = {}
+    try:
+        from sentinel_dispatch import evaluate_post_tool_call
+        evaluated = evaluate_post_tool_call(norm_payload)
+        if isinstance(evaluated, dict):
+            res = evaluated
+    except (ImportError, OSError, ValueError):
+        res = {}
+
+    if target == "claude":
+        if res.get("overwriteResult"):
+            return {
+                "hookSpecificOutput": {
+                    "hookEventName": "PostToolUse",
+                    "additionalContext": str(res["overwriteResult"]),
+                }
+            }
+        return {}
+    return project_antigravity_hook_result("PostToolUse", res)
+
+
+def adapt_session_start(raw_payload: Dict[str, Any], harness: Optional[str] = None) -> Dict[str, Any]:
+    """Runs lazy_plugin_bootstrap on SessionStart and projects strict SessionStartHookResult."""
+    if is_native_proactive_payload(raw_payload):
+        return {}
+    try:
+        subprocess.run(
+            [sys.executable, "-B", os.path.join(HOOKS_DIR, "lazy_plugin_bootstrap.py")],
+            input=json.dumps(raw_payload),
+            text=True,
+            capture_output=True,
+            timeout=12,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return {}
+    return {}
+
+
 def adapt_pre_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = None) -> Dict[str, Any]:
     """Translates Antigravity PreInvocation or Claude Code UserPromptSubmit to KG grounding."""
+    if is_native_proactive_payload(raw_payload):
+        return {}
     from kg_pre_invocation_hook import run_pre_invocation_grounding, extract_root_conversation_id
 
     root_cid = extract_root_conversation_id(raw_payload)
@@ -246,6 +366,8 @@ def adapt_pre_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = N
         session_id=str(raw_payload.get("session_id") or root_cid),
         root_conversation_id=root_cid,
         cwd=str(raw_payload.get("cwd") or raw_payload.get("workspacePath") or fallback_cwd),
+        transcript_path=str(raw_payload.get("transcriptPath") or ""),
+        model_name=str(raw_payload.get("modelName") or raw_payload.get("model") or ""),
     )
     ephemeral = grounding.get("ephemeral_message", "")
     target = harness or detect_target_harness(raw_payload, mode="PreInvocation")
@@ -273,6 +395,8 @@ def adapt_pre_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = N
 
 def adapt_post_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = None) -> Dict[str, Any]:
     """Translates Antigravity PostInvocation payload to zero-token Black-Hat UI status banner."""
+    if is_native_proactive_payload(raw_payload):
+        return {}
     from black_hat_in_progress_ux_hook import evaluate_post_invocation
 
     res = evaluate_post_invocation(raw_payload)
@@ -285,7 +409,9 @@ def adapt_post_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = 
 
 
 def adapt_stop(raw_payload: Dict[str, Any], harness: Optional[str] = None) -> Dict[str, Any]:
-    """Translates Antigravity or Claude Code Stop hook payload to Black-Hat Gate v4.18."""
+    """Translates Antigravity or Claude Code Stop hook payload to Black-Hat Gate v4.21."""
+    if is_native_proactive_payload(raw_payload):
+        return {"decision": "allow"}
     from agent_stop_black_hat_gate import evaluate
 
     target = harness or detect_target_harness(raw_payload, mode="Stop")
@@ -337,7 +463,9 @@ def main() -> None:
     if mode in ("pre-tool-use", "PreToolUse"):
         out = adapt_pre_tool_use(payload, harness=harness)
     elif mode in ("post-tool-use", "PostToolUse"):
-        out = {}
+        out = adapt_post_tool_use(payload, harness=harness)
+    elif mode in ("session-start", "SessionStart"):
+        out = adapt_session_start(payload, harness=harness)
     elif mode in ("pre-invocation", "PreInvocation", "UserPromptSubmit"):
         out = adapt_pre_invocation(payload, harness=harness)
     elif mode in ("post-invocation", "PostInvocation"):

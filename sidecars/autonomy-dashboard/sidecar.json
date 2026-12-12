@@ -3,6 +3,18 @@
   "args": ["main.mjs"],
   "restart_policy": "always",
   "has_web_ui": true,
+  "sandbox": {
+    "read_only_paths": [
+      "${PLUGIN_ROOT}"
+    ],
+    "read_write_paths": [
+      "${PLUGIN_DATA}"
+    ],
+    "allowed_http_hosts": [
+      "127.0.0.1",
+      "localhost"
+    ]
+  },
   "ui_config": {
     "display_name": "Autonomy & Knowledge Graph Hub",
     "views": [

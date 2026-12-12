@@ -1,8 +1,8 @@
-# Architecture — Antigravity Customizations Suite (v1.5.3)
+# Architecture — Antigravity Customizations Suite (v1.6.0)
 
 ## 1. Design Philosophy: Pure Customizations, Zero Server Infrastructure
 
-Unlike `antigravity-web-hub` (which bundles the self-hosted Web IDE reverse proxy, Vertex AI protocol gateway, `bootstrap.js` browser polyfill, Nginx, and Terraform), **`antigravity-customizations`** contains **strictly the portable agentic customizations** synchronized with Antigravity Web Hub `v3.9.0` (Antigravity Core `2.29.1+` & CLI `1.5.3+`).
+Unlike `antigravity-web-hub` (which bundles the self-hosted Web IDE reverse proxy, Vertex AI protocol gateway, `bootstrap.js` browser polyfill, Nginx, and Terraform), **`antigravity-customizations`** contains **strictly the portable agentic customizations** synchronized with Antigravity Web Hub `v3.9.0` (Antigravity Core `2.29.1+` & CLI `1.6.0+`).
 
 ## 2. Cross-Harness Compatibility Matrix
 

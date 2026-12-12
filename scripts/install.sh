@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.5.3)
+# Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.6.0)
 # Zero Web Hub / Zero Proxy Edition. Installs the Unified 7-Primitive Plugin,
 # Zero-Touch Turn-1 Reconciler (`lazy_plugin_bootstrap.py`), Bitemporal Knowledge
 # Graph (`OKF v0.2` + `resources/knowledge_graph.seed.json`), 20 PD-Q Skills,
@@ -20,6 +20,7 @@ DEST_HOME="${HOME}"
 DRY_RUN="false"
 RUN_VERIFY="false"
 PLUGIN_ONLY="true"
+INSTALL_PROFILE="full"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
@@ -29,6 +30,10 @@ while [[ $# -gt 0 ]]; do
             ;;
         --home)
             DEST_HOME="$2"
+            shift 2
+            ;;
+        --profile)
+            INSTALL_PROFILE="$2"
             shift 2
             ;;
         --dry-run)
@@ -48,7 +53,7 @@ while [[ $# -gt 0 ]]; do
             shift 1
             ;;
         -h|--help)
-            echo "Usage: ./scripts/install.sh [--target all|agy|antigravity|claude-code|cursor|cloud-code] [--home <dir>] [--plugin-only|--standalone] [--dry-run] [--verify]"
+            echo "Usage: ./scripts/install.sh [--target all|agy|antigravity|claude-code|cursor|cloud-code] [--profile full|core] [--home <dir>] [--plugin-only|--standalone] [--dry-run] [--verify]"
             exit 0
             ;;
         *)
@@ -71,7 +76,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
 fi
 
 install_agy() {
-    echo "[2/4] Installing Unified v1.5.3 Plugin Bundle, Role Bundle & 4 Modular Packs into Antigravity (${DEST_HOME}/.gemini/config)..."
+    echo "[2/4] Installing Unified v1.6.0 Plugin Bundle (profile=${INSTALL_PROFILE}), Role Bundle & 4 Modular Packs into Antigravity (${DEST_HOME}/.gemini/config)..."
     [[ "$DRY_RUN" == "true" ]] && return 0
     local PLUGIN_DEST="${DEST_HOME}/.gemini/config/plugins/antigravity-customizations"
     mkdir -p "${DEST_HOME}/.gemini/config/plugins" "${PLUGIN_DEST}" "${DEST_HOME}/.gemini/antigravity/bin" "${DEST_HOME}/kb"
@@ -292,7 +297,7 @@ case "$TARGET" in
         ;;
 esac
 
-echo "✅ Antigravity Customizations Suite v1.5.3 installed successfully for target '${TARGET}'!"
+echo "✅ Antigravity Customizations Suite v1.6.0 installed successfully for target '${TARGET}' (profile='${INSTALL_PROFILE}')!"
 
 if [[ "$RUN_VERIFY" == "true" && "$DRY_RUN" == "false" ]]; then
     echo "[5/5] Verifying 7 Antigravity Customization Primitives, Single Canonical Root & Clean-Room Test Suite..."
@@ -330,7 +335,7 @@ root_audit = audit_active_customization_roots(str(dest_home), workspace_dir=os.g
 if plugin_only:
     skills_ok = len(json.loads((plugin_dir / "skills.json").read_text(encoding="utf-8")).get("skills", [])) == 20
     agents_ok = len(json.loads((plugin_dir / "agents.json").read_text(encoding="utf-8")).get("agents", [])) == 5
-    rules_ok = len(json.loads((plugin_dir / "rules.json").read_text(encoding="utf-8")).get("rules", [])) == 3
+    rules_ok = len(json.loads((plugin_dir / "rules.json").read_text(encoding="utf-8")).get("rules", [])) >= 3
 else:
     skills_ok = (cfg_dir / "skills").is_dir() and len([p for p in (cfg_dir / "skills").iterdir() if p.is_dir() and (p / "SKILL.md").is_file()]) >= 20
     agents_ok = (cfg_dir / "agents").is_dir() and len([p for p in (cfg_dir / "agents").iterdir() if p.is_dir() and (p / "agent.md").is_file()]) >= 5
@@ -359,6 +364,6 @@ if os.environ.get("AGY_INSTALL_VERIFY_IN_PROGRESS") != "1":
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "AGY_INSTALL_VERIFY_IN_PROGRESS": "1"},
         check=True,
     )
-print(json.dumps({"verdict": "PASS", "version": "1.5.3", "primitives_verified": "7/7", "checks": checks}, indent=2))
+print(json.dumps({"verdict": "PASS", "version": "1.6.0", "primitives_verified": "7/7", "checks": checks}, indent=2))
 PYEOF
 fi

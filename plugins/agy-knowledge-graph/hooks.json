@@ -1,16 +1,18 @@
 {
   "knowledge-graph-grounding": {
     "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/bin/sh ../../src/hooks/run_hook_safe.sh pre_inv ../../src/hooks/lazy_plugin_bootstrap.py",
+        "timeout": 15
+      }
+    ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "/bin/sh ../../src/hooks/run_hook_safe.sh ../../src/hooks/lazy_plugin_bootstrap.py",
-        "timeout": 15
-      },
-      {
-        "type": "command",
-        "command": "/bin/sh ../../src/hooks/run_hook_safe.sh ../../src/hooks/multi_harness_hook_adapter.py --event PreInvocation",
-        "timeout": 5
+        "command": "/bin/sh ../../src/hooks/run_hook_safe.sh pre_inv ../../src/hooks/multi_harness_hook_adapter.py --event PreInvocation",
+        "timeout": 10
       }
     ]
   }

@@ -117,3 +117,30 @@ class StandaloneCDP:
         with urllib.request.urlopen(url, timeout=3) as resp:
             raw = resp.read().decode("utf-8", errors="ignore")
             return json.loads(raw or "[]")
+
+    def probe_cdp_available(self, timeout: float = 1.5) -> bool:
+        """Probe-only :9222 check without auto-spawning Chrome instances."""
+        try:
+            with socket.create_connection((self.host, self.port), timeout=timeout):
+                return True
+        except OSError:
+            return False
+
+
+def build_darwin_osascript_main_world_js(js_expression: str, tab_url_substring: str = "") -> List[str]:
+    """macOS Darwin :9222 -> AppleScript main-world `<script>` Promise bridge argv builder (non-clobbering)."""
+    escaped_js = (js_expression or "document.title").replace("\\", "\\\\").replace('"', '\\"')
+    if tab_url_substring:
+        target_sel = (
+            f'repeat with w in windows\n'
+            f'  repeat with t in tabs of w\n'
+            f'    if URL of t contains "{tab_url_substring}" then\n'
+            f'      return execute t javascript "{escaped_js}"\n'
+            f'    end if\n'
+            f'  end repeat\n'
+            f'end repeat'
+        )
+    else:
+        target_sel = f'return execute active tab of front window javascript "{escaped_js}"'
+    script = f'tell application "Google Chrome"\n{target_sel}\nend tell'
+    return ["osascript", "-e", script]

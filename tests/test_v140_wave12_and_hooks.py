@@ -85,19 +85,31 @@ from knowledge_graph.dreaming_engine import decompose_harness_friction_and_mix_s
 
 class TestV140Wave12AndHookHardening(unittest.TestCase):
     def test_21_run_hook_safe_wrapper_and_execution_mode_router(self):
-        """Verifies Group A items 1 & 5: run_hook_safe.sh fail-open wrapper and execution_mode_router.py."""
+        """Verifies Group A items 1 & 5: run_hook_safe.sh fail-closed/read-only wrapper and execution_mode_router.py."""
         wrapper = os.path.join(REPO_ROOT, "src", "hooks", "run_hook_safe.sh")
         self.assertTrue(os.path.isfile(wrapper))
 
-        # Fail-open on nonexistent script for PreToolUse -> {"decision":"allow"}
+        # Fail-open on nonexistent script for verified read-only PreToolUse -> {"decision":"allow"}
         res_allow = subprocess.run(
             ["sh", wrapper, "./nonexistent_hook.py", "--event", "PreToolUse"],
+            input=json.dumps({"toolName": "read_file", "arguments": {"Path": "README.md"}}),
             cwd=REPO_ROOT,
             capture_output=True,
             text=True,
             check=True,
         )
         self.assertEqual(json.loads(res_allow.stdout.strip()), {"decision": "allow"})
+
+        # Fail-closed on nonexistent script for mutating/unknown PreToolUse -> {"decision":"force_ask", ...}
+        res_fail_closed = subprocess.run(
+            ["sh", wrapper, "./nonexistent_hook.py", "--event", "PreToolUse"],
+            input="",
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        self.assertEqual(json.loads(res_fail_closed.stdout.strip())["decision"], "force_ask")
 
         # Fail-open on nonexistent script for PreInvocation -> {}
         res_empty = subprocess.run(

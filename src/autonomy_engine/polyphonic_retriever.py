@@ -230,3 +230,30 @@ class PolyphonicRetriever:
             enriched.setdefault("identity_header", build_identity_header(enriched))
             top_items.append(enriched)
         return top_items
+
+    def diffuse_1hop_with_confidence_gate(
+        self,
+        seed_scores: Dict[str, float],
+        edges: List[Dict[str, Any]],
+        confidence_floor: float = 0.45,
+        damping: float = 0.5,
+        cache_header: str = "",
+    ) -> Dict[str, Any]:
+        """v1.6.0: Confidence-gated 1-hop graph diffusion (v1_hat >= 0.45) with cache-header binding."""
+        out: Dict[str, float] = {k: round(float(v), 4) for k, v in (seed_scores or {}).items()}
+        diffused_nodes: List[str] = []
+        for edge in edges or []:
+            src = str(edge.get("source") or "")
+            dst = str(edge.get("target") or "")
+            w = float(edge.get("weight", 1.0))
+            if src in seed_scores and float(seed_scores[src]) >= confidence_floor and dst:
+                delta = round(float(seed_scores[src]) * damping * min(1.0, max(0.1, w)), 4)
+                if delta > out.get(dst, 0.0):
+                    out[dst] = delta
+                    diffused_nodes.append(dst)
+        return {
+            "scores": out,
+            "diffused_nodes": sorted(set(diffused_nodes)),
+            "confidence_floor": confidence_floor,
+            "cache_header": cache_header,
+        }

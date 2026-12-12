@@ -158,6 +158,54 @@ def sync_kb_to_graph(kb_root: str = DEFAULT_KB_ROOT, graph_path: str = None, cac
     }
 
 
+IML_V2_SHARD_MAX_BYTES = 32 * 1024  # 32 KiB per ambient HIDDEN leaf
+
+
+def export_sharded_ambient_kg_index(
+    nodes: List[Dict[str, Any]],
+    out_dir: str,
+    max_shard_bytes: int = IML_V2_SHARD_MAX_BYTES,
+) -> Dict[str, Any]:
+    """IML-V2-03: Shards oversized ambient KG exports into bounded <=32 KiB visibility: HIDDEN leaves."""
+    os.makedirs(out_dir, exist_ok=True)
+    header = (
+        "---\n"
+        "description: Bounded ambient Knowledge Graph entity shard (IML-V2-03)\n"
+        "visibility: HIDDEN\n"
+        "---\n\n"
+    )
+    header_bytes = len(header.encode("utf-8"))
+    limit = max(header_bytes + 256, int(max_shard_bytes))
+    shards: List[str] = []
+    buf: List[str] = []
+    cur_bytes = header_bytes
+
+    def _flush() -> None:
+        nonlocal buf, cur_bytes
+        if not buf:
+            return
+        idx = len(shards) + 1
+        sp = os.path.join(out_dir, f"kg_ambient_shard_{idx:03d}.md")
+        with open(sp, "w", encoding="utf-8") as fh:
+            fh.write(header + "".join(buf))
+        shards.append(sp)
+        buf = []
+        cur_bytes = header_bytes
+
+    for n in nodes or []:
+        nid = str(n.get("id") or "")
+        lbl = str(n.get("label") or nid)
+        desc = str(n.get("description") or "")[:240].replace("\n", " ")
+        line = f"- `{nid}` ({lbl}): {desc}\n"
+        lb = len(line.encode("utf-8"))
+        if buf and cur_bytes + lb > limit:
+            _flush()
+        buf.append(line)
+        cur_bytes += lb
+    _flush()
+    return {"status": "ok", "shards": shards, "shard_count": len(shards), "max_shard_bytes": limit}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="OKF v0.2 Knowledge Compiler")
     parser.add_argument("--kb-root", type=str, default=DEFAULT_KB_ROOT, help="Path to kb/ bundle")

@@ -7,8 +7,20 @@
         "hooks": [
           {
             "type": "command",
-            "command": "/bin/sh ./src/hooks/run_hook_safe.sh ./src/hooks/multi_harness_hook_adapter.py --event PreToolUse",
+            "command": "/bin/sh ./src/hooks/run_hook_safe.sh allow ./src/hooks/multi_harness_hook_adapter.py --event PreToolUse",
             "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "read_file|view_file|run_command|call_mcp_tool|edit_file|write_file|write_to_file|replace_file_content",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/bin/sh ./src/hooks/run_hook_safe.sh pre_inv ./src/hooks/multi_harness_hook_adapter.py --event PostToolUse",
+            "timeout": 10
           }
         ]
       }
@@ -16,15 +28,17 @@
   },
   "knowledge-graph-grounding": {
     "enabled": true,
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "/bin/sh ./src/hooks/run_hook_safe.sh pre_inv ./src/hooks/lazy_plugin_bootstrap.py",
+        "timeout": 15
+      }
+    ],
     "PreInvocation": [
       {
         "type": "command",
-        "command": "/bin/sh ./src/hooks/run_hook_safe.sh ./src/hooks/lazy_plugin_bootstrap.py",
-        "timeout": 15
-      },
-      {
-        "type": "command",
-        "command": "/bin/sh ./src/hooks/run_hook_safe.sh ./src/hooks/multi_harness_hook_adapter.py --event PreInvocation",
+        "command": "/bin/sh ./src/hooks/run_hook_safe.sh pre_inv ./src/hooks/multi_harness_hook_adapter.py --event PreInvocation",
         "timeout": 15
       }
     ]
@@ -34,14 +48,14 @@
     "PostInvocation": [
       {
         "type": "command",
-        "command": "/bin/sh ./src/hooks/run_hook_safe.sh ./src/hooks/multi_harness_hook_adapter.py --event PostInvocation",
+        "command": "/bin/sh ./src/hooks/run_hook_safe.sh pre_inv ./src/hooks/multi_harness_hook_adapter.py --event PostInvocation",
         "timeout": 10
       }
     ],
     "Stop": [
       {
         "type": "command",
-        "command": "/bin/sh ./src/hooks/run_hook_safe.sh ./src/hooks/multi_harness_hook_adapter.py --event Stop",
+        "command": "/bin/sh ./src/hooks/run_hook_safe.sh stop ./src/hooks/multi_harness_hook_adapter.py --event Stop",
         "timeout": 15
       }
     ]

@@ -8,12 +8,13 @@ Validates an OKF v0.2 `kb/` directory against the public Open Knowledge Format v
 - Verifies footnote citation linkage (`[^source-id]`) and checks for leaked workstation paths.
 """
 import argparse
+import hashlib
 import json
 import os
 import re
 import sys
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
 sys.dont_write_bytecode = True
 
@@ -97,6 +98,61 @@ def validate_kb_bundle(kb_root: str) -> Dict[str, Any]:
         "files_checked": files_checked,
         "errors": errors,
         "warnings": warnings,
+    }
+
+
+def validate_captures_dual_sha256_and_shacl(
+    kb_root: str,
+    graph_data: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """v1.6.0: Validates `.captures/` containment & dual SHA-256 hashes plus KG SHACL conformance."""
+    kb_path = Path(kb_root)
+    captures_dir = kb_path / ".captures"
+    errors: List[str] = []
+    captures_checked = 0
+
+    if captures_dir.is_dir():
+        real_root = os.path.realpath(str(captures_dir))
+        for cap in sorted(captures_dir.rglob("*")):
+            if not cap.is_file() or cap.name.endswith(".sha256"):
+                continue
+            captures_checked += 1
+            if not os.path.realpath(str(cap)).startswith(real_root + os.sep):
+                errors.append(f"Capture path escapes `.captures/` containment: {cap.name}")
+                continue
+            sha_file = cap.with_name(cap.name + ".sha256")
+            if sha_file.is_file():
+                expected = sha_file.read_text(encoding="utf-8", errors="ignore").strip().split()[0]
+                actual = hashlib.sha256(cap.read_bytes()).hexdigest()
+                if expected and expected != actual:
+                    errors.append(f"SHA-256 mismatch for capture {cap.name}")
+
+    shacl_errors: List[str] = []
+    if isinstance(graph_data, dict):
+        nodes = graph_data.get("nodes") or []
+        edges = graph_data.get("edges") or []
+        node_ids = set()
+        for n in nodes:
+            if not isinstance(n, dict) or not n.get("id"):
+                shacl_errors.append("SHACL: node missing required `id`")
+                continue
+            nid = str(n["id"])
+            if nid in node_ids:
+                shacl_errors.append(f"SHACL: duplicate node id `{nid}`")
+            node_ids.add(nid)
+        for e in edges:
+            if not isinstance(e, dict):
+                shacl_errors.append("SHACL: edge must be dict")
+                continue
+            s, t = str(e.get("source") or ""), str(e.get("target") or "")
+            if s not in node_ids or t not in node_ids:
+                shacl_errors.append(f"SHACL: dangling edge `{s}` -> `{t}`")
+
+    return {
+        "valid": len(errors) == 0 and len(shacl_errors) == 0,
+        "captures_checked": captures_checked,
+        "capture_errors": errors,
+        "shacl_errors": shacl_errors,
     }
 
 

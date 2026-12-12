@@ -19,6 +19,21 @@
       "name": "no-bullshit-communication",
       "path": "rules/no-bullshit.md",
       "alwaysOn": true
+    },
+    {
+      "name": "architect-and-owl-dag",
+      "path": "rules/rule-architect-and-owl-dag.md",
+      "alwaysOn": false
+    },
+    {
+      "name": "workspace-docs-slides",
+      "path": "rules/rule-workspace-docs-slides.md",
+      "alwaysOn": false
+    },
+    {
+      "name": "eval-and-benchmark",
+      "path": "rules/rule-eval-and-benchmark.md",
+      "alwaysOn": false
     }
   ]
 }

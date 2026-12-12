@@ -444,16 +444,31 @@ def _extract_inline_python_payloads(command: str) -> str:
     return "\n".join(extracted)
 
 
+def _load_v421_calibration() -> Optional[Any]:
+    try:
+        from src.hooks.stop_gate_lib import v421_calibration
+        return v421_calibration
+    except ImportError:
+        try:
+            from stop_gate_lib import v421_calibration
+            return v421_calibration
+        except ImportError:
+            return None
+
+
 def is_mutating_command(command: str) -> bool:
     if not command:
         return False
+    cal = _load_v421_calibration()
+    if cal is not None and cal.is_readonly_help_command(command):
+        return False
     try:
+        from src.hooks.sentinel_dispatch import strip_heredoc_and_quoted_literals
+    except ImportError:
         try:
-            from src.hooks.sentinel_dispatch import strip_heredoc_and_quoted_literals
+            from sentinel_dispatch import strip_heredoc_and_quoted_literals
         except ImportError:
-            from sentinel_dispatch import strip_heredoc_and_quoted_literals  # type: ignore
-    except Exception:
-        strip_heredoc_and_quoted_literals = _strip_heredoc_and_quotes_fallback
+            strip_heredoc_and_quoted_literals = _strip_heredoc_and_quotes_fallback
 
     norm_cmd = (
         command.replace("\\n", "\n").replace('\\"', '"')
@@ -1471,6 +1486,19 @@ def _is_isolated_swe_benchmark_turn(payload: Dict[str, Any]) -> bool:
 
 
 def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
+    if isinstance(payload, dict) and (
+        payload.get("hideFromConversationList") is True
+        or payload.get("isProactive") is True
+        or any(
+            str(payload.get(k) or "").strip().lower() == marker
+            or str(payload.get(k) or "").strip().lower().startswith(marker + "_")
+            or str(payload.get(k) or "").strip().lower().startswith(marker + "-")
+            for k in ("agentName", "agentType", "subagentType", "workflowId")
+            for marker in ("proactive_swarm", "proactive_prep", "forever_swarm")
+        )
+    ):
+        return {"decision": "allow", "audit": "native proactive swarm bypassed"}
+
     reason_code = get_str(payload, "terminationReason", "termination_reason").upper()
     reason_code = reason_code.replace("EXECUTOR_TERMINATION_REASON_", "")
     agent_name = get_str(payload, "agentName", "agent_name").lower()
@@ -1478,6 +1506,8 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
     transcript_path = get_str(payload, "transcriptPath", "transcript_path")
     artifact_dir = get_str(payload, "artifactDirectoryPath", "artifact_directory_path")
     fully_idle = payload.get("fullyIdle", payload.get("fully_idle", True))
+    cal = _load_v421_calibration()
+    runtime_meta = cal.extract_turn_runtime_telemetry(payload) if cal is not None else {}
 
     root_cid = get_str(payload, "rootConversationId", "root_conversation_id", "conversationId", "conversation_id", "session_id")
 
@@ -1572,6 +1602,23 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "isolated SWE_BENCHMARK_MODE verified by post-mutation local test execution",
                 mutations=len(mutations),
                 claim=claim,
+                **runtime_meta,
+            )
+
+    if cal is not None and mutations and os.environ.get("BH_GATE_DISABLE_NL4") != "1":
+        local_proof = has_post_mutation_local_test_proof(turn)
+        risk = cal.classify_risk_tier_v421(
+            mutations,
+            is_isolated_swe=False,
+            has_passing_local_tests=bool(local_proof.get("verified")),
+        )
+        if risk.get("tier") == "T1-Routine" and risk.get("nl4_fast_path_eligible"):
+            return allow(
+                f"v4.21 NL-4 fast-path approved ({risk.get('reason')})",
+                mutations=len(mutations),
+                claim=claim,
+                risk_tier=risk.get("tier"),
+                **runtime_meta,
             )
 
     proof_found, proof_detail, min_wave_idx = find_structural_proof_with_index(turn)

@@ -1,4 +1,4 @@
-# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.5.3`)
+# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.6.0`)
 
 ## 1. Lifecycle Hooks, Benchmark Runner & Security Gate (`hooks.json`, `src/hooks/` & `scripts/`)
 | Hook / Script Module | Event / Mode Binding | Purpose |
@@ -36,3 +36,15 @@
 | `browser_cdp` | [browser_cdp_mcp.py](src/mcp_servers/browser_cdp_mcp.py) | Stdio (`alwaysLoad: true`) |
 | `cloud_telemetry` | [cloud_telemetry_mcp.py](src/mcp_servers/cloud_telemetry_mcp.py) | Stdio (`alwaysLoad: true`) |
 | `workspace_docs` | [workspace_docs_mcp.py](src/mcp_servers/workspace_docs_mcp.py) | Stdio (`alwaysLoad: true`) |
+
+## v1.6.0 Clean-Room Runtime, Surfacing & Domain Additions
+
+| Script | Role & Purpose |
+| :--- | :--- |
+| `src/utils/runtime_paths.py` | Portable container/workstation cache & `${PLUGIN_DATA}` path resolver |
+| `src/hooks/stop_gate_lib/v421_calibration.py` | Stop-Gate v4.19–v4.21 risk tiers, `C11`, `C12e`, `C15c`, `OPT-1`/`OPT-4` |
+| `src/hooks/post_edit_sanity_guard.py` | `<3ms` `PostToolUse` Python syntax, `typing`, AST-delta & LOC advisory guard |
+| `src/hooks/context_handoff_and_jit.py` | `#T5e` context pressure, `IMP-01`/`IMP-02`/`IMP-07` guards & Mid-Turn JIT relay |
+| `src/autonomy_engine/adaptive_surfacing_engine.py` | Pure-stdlib Empirical-Bayes 5-axis Day-0 adaptive output surfacing engine |
+| `src/autonomy_engine/cloud_calculators.py` | Clean-room HA VPN/BGP, Stratigraph L7–L3, Cloud Observability & 10-K ratio calculators |
+| `src/diagram_renderer/render_bento_topology.py` | Deterministic Mermaid-to-BENTO importer, validator & 16:9 SVG exporter |
