@@ -25,10 +25,12 @@ import threading
 import time
 from typing import Any, Dict, Iterator, List, Optional
 
+fcntl: Any
 try:
-    import fcntl
+    import fcntl as _fcntl
+    fcntl = _fcntl
 except ImportError:  # Windows fallback
-    fcntl = None  # type: ignore[assignment]
+    fcntl = None
 
 sys.dont_write_bytecode = True
 

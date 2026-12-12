@@ -26,8 +26,10 @@ from typing import Any, Dict, List, Optional
 sys.dont_write_bytecode = True
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SRC_DIR = os.path.dirname(SCRIPT_DIR)
+for _p in (SCRIPT_DIR, SRC_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 CHILD_RLIMIT_AS_BYTES = 24 * 1024 * 1024 * 1024  # 24 GiB OOM guard
 
@@ -508,7 +510,7 @@ def normalize_file_schema_args_for_rules(tool_name: str, tool_args: Dict[str, An
 
 
 def evaluate_post_tool_call(payload: Dict[str, Any]) -> Dict[str, Any]:
-    """PostToolUse sensor: runs <3ms Python sanity guard (overwriteResult) & coalesced Mid-Turn JIT relay."""
+    """PostToolUse sensor: runs <3ms Python sanity guard, Mid-Turn JIT relay, and opt-in Surface-5 output reducer."""
     if not isinstance(payload, dict):
         return {}
     try:
@@ -521,21 +523,45 @@ def evaluate_post_tool_call(payload: Dict[str, Any]) -> Dict[str, Any]:
     norm = normalize_hook_payload(payload)
     root_cid = str(norm.get("rootConversationId") or norm.get("conversationId") or "")
     tool_name = str(norm.get("toolName") or "")
-    result_text = str(payload.get("result") or payload.get("toolResult") or "")
+    raw_res = (
+        payload.get("result")
+        if payload.get("result") is not None
+        else (
+            payload.get("toolResult")
+            if payload.get("toolResult") is not None
+            else (
+                payload.get("tool_response")
+                if payload.get("tool_response") is not None
+                else payload.get("toolOutput")
+            )
+        )
+    )
+    result_text = json.dumps(raw_res) if isinstance(raw_res, (dict, list)) else str(raw_res or "")
 
-    # 1. Record coalesced Mid-Turn JIT CLI error signal for next PreInvocation
+    # 1. Record coalesced Mid-Turn JIT CLI error signal for next PreInvocation (on full raw output)
     try:
         from context_handoff_and_jit import record_posttool_jit_signal
         record_posttool_jit_signal(root_cid, tool_name, result_text)
     except (ImportError, OSError, ValueError):
         root_cid = root_cid
 
-    # 2. Run <3ms Post-Edit Python Sanity Guard via overwriteResult
+    # 2. Run <3ms Post-Edit Python Sanity Guard via overwriteResult (strictly preserved on edit tools)
     try:
         from post_edit_sanity_guard import check_post_edit_payload
         edit_res = check_post_edit_payload(payload)
         if isinstance(edit_res, dict) and edit_res.get("overwriteResult"):
             return edit_res
+    except (ImportError, OSError, ValueError):
+        edit_res = None
+
+    # 3. Opt-in Surface 5: Hybrid Anchor-Pinned + Lossless-Spool Output Reducer (`AGY_DECISION_MODE` != off)
+    try:
+        from autonomy_engine.public_decision_client import is_decision_mode_enabled
+        if is_decision_mode_enabled():
+            from autonomy_engine.posttool_output_reducer import reduce_posttool_payload
+            red_res = reduce_posttool_payload(payload)
+            if isinstance(red_res, dict) and red_res.get("overwriteResult"):
+                return red_res
     except (ImportError, OSError, ValueError):
         return {}
     return {}

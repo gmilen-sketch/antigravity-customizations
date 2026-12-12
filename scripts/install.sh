@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.6.0)
+# Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.7.0)
 # Zero Web Hub / Zero Proxy Edition. Installs the Unified 7-Primitive Plugin,
 # Zero-Touch Turn-1 Reconciler (`lazy_plugin_bootstrap.py`), Bitemporal Knowledge
 # Graph (`OKF v0.2` + `resources/knowledge_graph.seed.json`), 20 PD-Q Skills,
@@ -76,7 +76,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
 fi
 
 install_agy() {
-    echo "[2/4] Installing Unified v1.6.0 Plugin Bundle (profile=${INSTALL_PROFILE}), Role Bundle & 4 Modular Packs into Antigravity (${DEST_HOME}/.gemini/config)..."
+    echo "[2/4] Installing Unified v1.7.0 Plugin Bundle (profile=${INSTALL_PROFILE}), Role Bundle & 4 Modular Packs into Antigravity (${DEST_HOME}/.gemini/config)..."
     [[ "$DRY_RUN" == "true" ]] && return 0
     local PLUGIN_DEST="${DEST_HOME}/.gemini/config/plugins/antigravity-customizations"
     mkdir -p "${DEST_HOME}/.gemini/config/plugins" "${PLUGIN_DEST}" "${DEST_HOME}/.gemini/antigravity/bin" "${DEST_HOME}/kb"
@@ -297,7 +297,7 @@ case "$TARGET" in
         ;;
 esac
 
-echo "✅ Antigravity Customizations Suite v1.6.0 installed successfully for target '${TARGET}' (profile='${INSTALL_PROFILE}')!"
+echo "✅ Antigravity Customizations Suite v1.7.0 installed successfully for target '${TARGET}' (profile='${INSTALL_PROFILE}')!"
 
 if [[ "$RUN_VERIFY" == "true" && "$DRY_RUN" == "false" ]]; then
     echo "[5/5] Verifying 7 Antigravity Customization Primitives, Single Canonical Root & Clean-Room Test Suite..."
@@ -364,6 +364,6 @@ if os.environ.get("AGY_INSTALL_VERIFY_IN_PROGRESS") != "1":
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "AGY_INSTALL_VERIFY_IN_PROGRESS": "1"},
         check=True,
     )
-print(json.dumps({"verdict": "PASS", "version": "1.6.0", "primitives_verified": "7/7", "checks": checks}, indent=2))
+print(json.dumps({"verdict": "PASS", "version": "1.7.0", "primitives_verified": "7/7", "checks": checks}, indent=2))
 PYEOF
 fi

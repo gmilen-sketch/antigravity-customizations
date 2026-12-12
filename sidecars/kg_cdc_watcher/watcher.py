@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Role: Clean-Room Streaming CDC File Event Watcher Sidecar Daemon (`kg_cdc_watcher` v1.6.0).
+Role: Clean-Room Streaming CDC File Event Watcher Sidecar Daemon (`kg_cdc_watcher` v1.7.0).
 Purpose: Monitors workspace and skill file modifications and appends structured
   change-data-capture events to the sandbox-safe `${PLUGIN_DATA}/kg_cdc_events.jsonl`
   event stream via `src/utils/runtime_paths.py` (never writing outside allowed sandbox paths).
@@ -72,7 +72,7 @@ def scan_once(watch_dirs: list, seen_mtimes: dict, cdc_log_path: pathlib.Path) -
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Knowledge Graph CDC Watcher Sidecar (v1.6.0)")
+    parser = argparse.ArgumentParser(description="Knowledge Graph CDC Watcher Sidecar (v1.7.0)")
     parser.add_argument("--self-test", action="store_true", help="Run hermetic self-test and exit")
     args = parser.parse_args()
 

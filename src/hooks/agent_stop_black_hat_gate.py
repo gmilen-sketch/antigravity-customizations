@@ -1581,7 +1581,29 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
 
     claim = detect_completion_claim(final_text)
     if not mutations and not claim:
-        return allow("read-only turn with no completion claim")
+        if cal is not None and final_text:
+            sem_ro = cal.audit_semantic_stop_rubric(
+                final_text,
+                has_verification_proof=False,
+                has_mutations=False,
+            )
+            if sem_ro.get("called") and not sem_ro.get("passed"):
+                if sem_ro.get("evasive_completion_claim"):
+                    claim = "semantic verb-evading completion claim"
+                elif sem_ro.get("missing_breaks_if"):
+                    return {
+                        "decision": "continue",
+                        "reason": (
+                            "SEMANTIC STOP RUBRIC: "
+                            + "; ".join(sem_ro.get("issues") or [])
+                            + ". Add an explicit '(Breaks if: ...)' trade-off clause to every presented option."
+                        ),
+                        "audit": "blocked: semantic stop rubric (missing Breaks if clause)",
+                        "mutations": 0,
+                        "claim": None,
+                    }
+        if not mutations and not claim:
+            return allow("read-only turn with no completion claim")
 
     pre_critic_text = extract_pre_critic_response(turn)
     attached_ok, attached_failures = run_attached_black_hat_verification(turn, artifact_dir)
@@ -1613,6 +1635,24 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
             has_passing_local_tests=bool(local_proof.get("verified")),
         )
         if risk.get("tier") == "T1-Routine" and risk.get("nl4_fast_path_eligible"):
+            if final_text:
+                sem_nl4 = cal.audit_semantic_stop_rubric(
+                    final_text,
+                    has_verification_proof=True,
+                    has_mutations=True,
+                )
+                if sem_nl4.get("called") and sem_nl4.get("missing_breaks_if"):
+                    return {
+                        "decision": "continue",
+                        "reason": (
+                            "SEMANTIC STOP RUBRIC: "
+                            + "; ".join(sem_nl4.get("issues") or [])
+                            + ". Add an explicit '(Breaks if: ...)' trade-off clause to every presented option."
+                        ),
+                        "audit": "blocked: semantic stop rubric (missing Breaks if clause)",
+                        "mutations": len(mutations),
+                        "claim": claim,
+                    }
             return allow(
                 f"v4.21 NL-4 fast-path approved ({risk.get('reason')})",
                 mutations=len(mutations),
@@ -1650,6 +1690,24 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
                 "mutations": len(mutations),
                 "claim": claim,
             }
+        if cal is not None and final_text:
+            sem_post = cal.audit_semantic_stop_rubric(
+                final_text,
+                has_verification_proof=True,
+                has_mutations=bool(mutations),
+            )
+            if sem_post.get("called") and sem_post.get("missing_breaks_if"):
+                return {
+                    "decision": "continue",
+                    "reason": (
+                        "SEMANTIC STOP RUBRIC: "
+                        + "; ".join(sem_post.get("issues") or [])
+                        + ". Add an explicit '(Breaks if: ...)' trade-off clause to every presented option."
+                    ),
+                    "audit": "blocked: semantic stop rubric (missing Breaks if clause)",
+                    "mutations": len(mutations),
+                    "claim": claim,
+                }
         return allow(
             f"verified: {proof_detail} + in-process attached checks passed",
             mutations=len(mutations),

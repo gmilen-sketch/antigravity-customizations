@@ -34,11 +34,14 @@ _SRC_ROOT = os.path.dirname(os.path.abspath(__file__))
 if _SRC_ROOT not in sys.path:
     sys.path.insert(0, _SRC_ROOT)
 
+import importlib
+
+httpx: Any
 try:
-    import httpx  # type: ignore[import-not-found]
+    httpx = importlib.import_module("httpx")
     _HAVE_HTTPX = True
 except ImportError:
-    httpx = None  # type: ignore[assignment]
+    httpx = None
     _HAVE_HTTPX = False
 
 try:

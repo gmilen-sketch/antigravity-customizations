@@ -272,7 +272,7 @@ class TestV152ProtojsonHooks(unittest.TestCase):
         """Verifies every MCP tool across root and all 4 modular packs satisfies ^[a-zA-Z0-9_-]{1,64}$ under mcp_<plugin>_<server>_<tool>."""
         tool_re = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
         rpc_input = (
-            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "audit", "version": "1.6.0"}}}) + "\n"
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "audit", "version": "1.7.0"}}}) + "\n"
             + json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n"
             + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
         )

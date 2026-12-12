@@ -24,10 +24,13 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 sys.dont_write_bytecode = True
 
+import importlib
+
+_RealFastMCP: Any
 try:
-    from fastmcp import FastMCP as _RealFastMCP  # type: ignore[import-not-found]
+    _RealFastMCP = importlib.import_module("fastmcp").FastMCP
     HAVE_FASTMCP = True
-except ImportError:
+except (ImportError, AttributeError):
     _RealFastMCP = None
     HAVE_FASTMCP = False
 
@@ -91,7 +94,7 @@ class StdioFastMCP:
 
     def __init__(self, name: str = "mcp-server", **kwargs: Any) -> None:
         self.name = name or "mcp-server"
-        self.version = str(kwargs.get("version") or "1.6.0")
+        self.version = str(kwargs.get("version") or "1.7.0")
         self._tools: Dict[str, Dict[str, Any]] = {}
 
     def tool(

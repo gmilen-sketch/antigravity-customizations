@@ -302,6 +302,13 @@ def adapt_post_tool_use(raw_payload: Dict[str, Any], harness: Optional[str] = No
     norm_args = dict(raw_targs) if isinstance(raw_targs, dict) else {}
     if "file_path" in norm_args and "Path" not in norm_args:
         norm_args["Path"] = norm_args["file_path"]
+    if "command" in norm_args and "CommandLine" not in norm_args:
+        norm_args["CommandLine"] = norm_args["command"]
+    if norm_payload.get("result") is None and norm_payload.get("toolResult") is None:
+        if norm_payload.get("tool_response") is not None:
+            norm_payload["result"] = norm_payload["tool_response"]
+        elif norm_payload.get("toolOutput") is not None:
+            norm_payload["result"] = norm_payload["toolOutput"]
     if mapped_tool:
         norm_payload["toolName"] = mapped_tool
         norm_payload["toolArgs"] = norm_args
@@ -361,6 +368,11 @@ def adapt_pre_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = N
     )
     ws_paths = raw_payload.get("workspacePaths")
     fallback_cwd = ws_paths[0] if isinstance(ws_paths, list) and ws_paths and isinstance(ws_paths[0], str) else ""
+    raw_inv = raw_payload.get("invocationNum", raw_payload.get("invocation_num", 1))
+    try:
+        inv_num = max(1, int(raw_inv))
+    except (TypeError, ValueError):
+        inv_num = 1
     grounding = run_pre_invocation_grounding(
         prompt_text=prompt_text,
         session_id=str(raw_payload.get("session_id") or root_cid),
@@ -368,6 +380,7 @@ def adapt_pre_invocation(raw_payload: Dict[str, Any], harness: Optional[str] = N
         cwd=str(raw_payload.get("cwd") or raw_payload.get("workspacePath") or fallback_cwd),
         transcript_path=str(raw_payload.get("transcriptPath") or ""),
         model_name=str(raw_payload.get("modelName") or raw_payload.get("model") or ""),
+        invocation_num=inv_num,
     )
     ephemeral = grounding.get("ephemeral_message", "")
     target = harness or detect_target_harness(raw_payload, mode="PreInvocation")

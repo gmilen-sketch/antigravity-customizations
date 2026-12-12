@@ -1,4 +1,4 @@
-# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.6.0`)
+# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.7.0`)
 
 ## 1. Lifecycle Hooks, Benchmark Runner & Security Gate (`hooks.json`, `src/hooks/` & `scripts/`)
 | Hook / Script Module | Event / Mode Binding | Purpose |
@@ -48,3 +48,11 @@
 | `src/autonomy_engine/adaptive_surfacing_engine.py` | Pure-stdlib Empirical-Bayes 5-axis Day-0 adaptive output surfacing engine |
 | `src/autonomy_engine/cloud_calculators.py` | Clean-room HA VPN/BGP, Stratigraph L7–L3, Cloud Observability & 10-K ratio calculators |
 | `src/diagram_renderer/render_bento_topology.py` | Deterministic Mermaid-to-BENTO importer, validator & 16:9 SVG exporter |
+
+## v1.7.0 Opt-In Gemini Decision Gates & Surface-5 Output Reducer
+
+| Script | Role & Purpose |
+| :--- | :--- |
+| [public_decision_client.py](src/autonomy_engine/public_decision_client.py) | Pure-stdlib `POST /v1beta/decisions` (`gemini-decision-1`) client with `noul`/`choice`/`score` packing, SHA-256 disk cache, `30s` fail-open breaker, offline route guard & optional `gemini-3.5-flash-lite` fallback (`AGY_DECISION_MODE=off` default) |
+| [posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py) | Surface-5 Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` reducer (`>=4096` B, `<=48` chunks in 1 call, strict read/edit & Goldfish/Judge/Critic exclusions, `<cache_dir>/posttool_spool/`) |
+| [test_v170_public_decision_gates.py](tests/test_v170_public_decision_gates.py) | Hermetic local `http.server` mock regression suite verifying `public_decision_client.py`, Surfaces 1–5, and `r31`/`v421` security wiring |

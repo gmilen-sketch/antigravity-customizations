@@ -513,8 +513,13 @@ def record_posttool_jit_signal(
             signals = []
 
     code, hint = matched
+    excerpt = ""
+    for ln in str(tool_result_text or "").splitlines():
+        if any(pat.search(ln) for c, pat, _ in _CLI_ERROR_PATTERNS if c == code):
+            excerpt = ln.strip()[:160]
+            break
     if not any(s.get("code") == code for s in signals):
-        signals.append({"code": code, "hint": hint, "tool": tool_name, "ts": now})
+        signals.append({"code": code, "hint": hint, "tool": tool_name, "excerpt": excerpt, "ts": now})
         try:
             os.makedirs(os.path.dirname(rpath), exist_ok=True)
             with open(rpath, "w", encoding="utf-8") as fh:
@@ -524,8 +529,77 @@ def record_posttool_jit_signal(
     return {"code": code, "hint": hint}
 
 
-def consume_posttool_jit_relay(conversation_id: str) -> str:
-    """Consumes and clears pending coalesced Mid-Turn JIT signals for PreInvocation injection."""
+def score_jit_recovery_signals(
+    signals: List[Dict[str, Any]],
+    *,
+    prompt_text: str = "",
+    client: Optional[Any] = None,
+    env: Optional[Dict[str, str]] = None,
+) -> List[Dict[str, Any]]:
+    """Surface 4 (opt-in): Scores pending coalesced CLI error-recovery signals via 1 packed decision call."""
+    if not signals:
+        return []
+    try:
+        from autonomy_engine.public_decision_client import (
+            DecisionQuestion,
+            get_shared_decision_client,
+            is_decision_mode_enabled,
+        )
+    except ImportError:
+        return list(signals)
+
+    active_client = client
+    if active_client is None:
+        if not is_decision_mode_enabled(env):
+            return list(signals)
+        active_client = get_shared_decision_client(env=env)
+    elif not active_client.is_enabled():
+        return list(signals)
+
+    questions = [
+        DecisionQuestion(
+            qid=f"jit_{idx}",
+            qtype="score",
+            instructions=(
+                f"Rate urgency (0.0 to 1.0) of surfacing recovery hint '{s.get('code')}: {s.get('hint')}' "
+                f"from tool '{s.get('tool', 'unknown')}' on the next turn."
+            ),
+            criteria={"low": "Stale or irrelevant noise", "high": "Actionable blocker requiring immediate recovery"},
+        )
+        for idx, s in enumerate(signals)
+    ]
+    lines = [f"Next user prompt: {(prompt_text or '(unspecified)')[:600]}", "Pending tool error signals:"]
+    for idx, s in enumerate(signals):
+        lines.append(f"- [{idx}] {s.get('code')} ({s.get('tool')}): {s.get('hint')} | {s.get('excerpt', '')}")
+
+    res = active_client.decide("\n".join(lines), questions)
+    if not res.ok:
+        return list(signals)
+
+    scored: List[Tuple[float, int, Dict[str, Any]]] = []
+    for idx, sig in enumerate(signals):
+        ans = res.get(f"jit_{idx}")
+        item = dict(sig)
+        if ans is not None and ans.score is not None:
+            sc = max(0.0, min(1.0, float(ans.score)))
+            if sc < 0.25 and ans.confidence >= 0.70:
+                continue
+            item["recovery_score"] = round(sc, 3)
+            scored.append((sc, -idx, item))
+        else:
+            scored.append((0.5, -idx, item))
+    scored.sort(key=lambda tup: (-tup[0], tup[1]))
+    return [item for _, _, item in scored]
+
+
+def consume_posttool_jit_relay(
+    conversation_id: str,
+    *,
+    prompt_text: str = "",
+    client: Optional[Any] = None,
+    env: Optional[Dict[str, str]] = None,
+) -> str:
+    """Consumes, optionally decision-scores (Surface 4), and clears pending Mid-Turn JIT signals."""
     if not conversation_id:
         return ""
     rpath = _jit_relay_path(conversation_id)
@@ -543,7 +617,13 @@ def consume_posttool_jit_relay(conversation_id: str) -> str:
     fresh = [s for s in raw if isinstance(s, dict) and now - float(s.get("ts", 0)) <= JIT_RELAY_TTL_SECONDS]
     if not fresh:
         return ""
-    parts = [f"`{s['code']}`: {s['hint']}" for s in fresh[:3]]
+    prioritized = score_jit_recovery_signals(fresh, prompt_text=prompt_text, client=client, env=env)
+    if not prioritized:
+        return ""
+    parts: List[str] = []
+    for s in prioritized[:3]:
+        tag = f" (priority={s['recovery_score']:.2f})" if "recovery_score" in s else ""
+        parts.append(f"`{s['code']}`{tag}: {s['hint']}")
     return "⚡ [MID-TURN JIT CONTEXT RELAY] " + " | ".join(parts)
 
 

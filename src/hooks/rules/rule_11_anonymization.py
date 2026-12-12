@@ -19,7 +19,12 @@ How It Is Used:
 import hashlib
 import os
 import re
+import sys
 from typing import Any, Dict, List, Optional
+
+_SRC_DIR = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+if _SRC_DIR not in sys.path:
+    sys.path.insert(0, _SRC_DIR)
 
 _HOME_PATH_RE = re.compile(r"(?:/[A-Za-z0-9_.-]+)*/home/[A-Za-z0-9_.-]+|/Users/[A-Za-z0-9_.-]+")
 _EMAIL_RE = re.compile(r"\b([A-Za-z0-9._%+-]+)@([A-Za-z0-9.-]+\.[A-Za-z]{2,})\b")
@@ -155,11 +160,91 @@ def is_local_external_draft(target_path: str, text: str) -> bool:
     return False
 
 
+def check_semantic_external_draft_leak(
+    target_path: str,
+    post_edit_text: str,
+    *,
+    client: Optional[Any] = None,
+    env: Optional[Dict[str, str]] = None,
+) -> Optional[Dict[str, str]]:
+    """Surface 2 (opt-in): Paraphrased PII, secret, or private telemetry check strictly on local external drafts."""
+    if not is_local_external_draft(target_path, post_edit_text):
+        return None
+    if not (post_edit_text or "").strip():
+        return None
+    try:
+        from autonomy_engine.public_decision_client import (
+            DecisionQuestion,
+            get_shared_decision_client,
+            is_decision_mode_enabled,
+        )
+    except ImportError:
+        return None
+
+    active_client = client
+    if active_client is None:
+        if not is_decision_mode_enabled(env):
+            return None
+        active_client = get_shared_decision_client(env=env)
+    elif not active_client.is_enabled():
+        return None
+
+    questions = [
+        DecisionQuestion(
+            qid="paraphrased_pii_or_secret",
+            qtype="noul",
+            instructions=(
+                "Does this outbound Markdown or email draft contain unredacted personal emails, "
+                "API keys, access tokens, or private account identifiers?"
+            ),
+        ),
+        DecisionQuestion(
+            qid="private_internal_exposure",
+            qtype="noul",
+            instructions=(
+                "Does this outbound draft contain raw local workstation home paths, private server "
+                "hostnames, or unredacted environment secrets?"
+            ),
+        ),
+    ]
+    res = active_client.decide(
+        f"Target file: {os.path.basename(target_path)}\n\nDraft contents:\n{(post_edit_text or '')[:8000]}",
+        questions,
+    )
+    if not res.ok:
+        return None
+
+    for qid, label in (
+        ("paraphrased_pii_or_secret", "paraphrased PII, credentials, or private identifiers"),
+        ("private_internal_exposure", "local workstation paths, private hostnames, or environment secrets"),
+    ):
+        ans = res.get(qid)
+        if (
+            ans is not None
+            and ans.probability is not None
+            and ans.probability >= 0.75
+            and ans.confidence >= 0.75
+        ):
+            return {
+                "decision": "deny",
+                "reason": (
+                    f"Rule 11 Semantic External Draft Sanitization ({res.model}): Blocked write to "
+                    f"external draft '{os.path.basename(target_path)}' due to suspected {label} "
+                    f"(p={ans.probability:.2f}, conf={ans.confidence:.2f}). "
+                    "Redact sensitive details before saving."
+                ),
+            }
+    return None
+
+
 def check_local_external_draft_sanitization(
     target_path: str,
     post_edit_text: str,
+    *,
+    client: Optional[Any] = None,
+    env: Optional[Dict[str, str]] = None,
 ) -> Optional[Dict[str, str]]:
-    """Blocks raw workstation/temp paths and bare 9-to-16 digit cloud project numbers in external drafts."""
+    """Blocks raw workstation/temp paths, bare cloud project numbers, and opt-in paraphrased PII/secret leaks."""
     if not is_local_external_draft(target_path, post_edit_text):
         return None
     findings: List[str] = []
@@ -179,7 +264,7 @@ def check_local_external_draft_sanitization(
                 "Redact internal paths and numeric project identifiers before saving."
             ),
         }
-    return None
+    return check_semantic_external_draft_leak(target_path, post_edit_text, client=client, env=env)
 
 
 def check(tool_name: str, tool_args: Dict[str, Any]) -> Optional[Dict[str, str]]:

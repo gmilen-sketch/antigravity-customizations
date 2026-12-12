@@ -20,9 +20,11 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 sys.dont_write_bytecode = True
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-REPO_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
-if SCRIPT_DIR not in sys.path:
-    sys.path.insert(0, SCRIPT_DIR)
+SRC_DIR = os.path.dirname(SCRIPT_DIR)
+REPO_ROOT = os.path.dirname(SRC_DIR)
+for _p in (SCRIPT_DIR, SRC_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 KG_CACHE_PATH = os.environ.get("KG_WARM_CACHE_PATH", "/dev/shm/agw_kg_warm_cache.json")
 KG_FALLBACK_PATHS = [
@@ -1082,6 +1084,199 @@ def resolve_hybrid_entities_idf(
     return [item for _, _, item in scored[:top_k]]
 
 
+_GREETING_ONLY_RE = re.compile(
+    r"^\s*(?:hi+|hello+|hey+|yo|thanks?|thank\s+you|thx|ok(?:ay)?|sure|yes|no|yep|nope|"
+    r"sounds?\s+good|got\s+it|continue|proceed|go\s+ahead|good\s+(?:morning|afternoon|evening)|"
+    r"option\s*[12]|[12])[!.?,:\s]*$",
+    re.IGNORECASE,
+)
+
+
+def is_greeting_or_trivial_prompt(text: str) -> bool:
+    """Returns True for greetings/short acknowledgements where semantic decision calls must be skipped."""
+    cleaned = (text or "").strip()
+    if not cleaned:
+        return True
+    if _GREETING_ONLY_RE.match(cleaned):
+        return True
+    words = re.findall(r"[A-Za-z0-9_]+", cleaned)
+    return len(words) < 3 and len(cleaned) < 16
+
+
+def _resolve_preinv_decision_cache_dir(env: Optional[Dict[str, str]] = None) -> str:
+    try:
+        from utils.runtime_paths import resolve_cache_dir
+        cdir = resolve_cache_dir(ensure_dir=True, env=env)
+        target = os.path.join(str(cdir), "preinv_decision_cache")
+        os.makedirs(target, exist_ok=True)
+        return target
+    except (ImportError, OSError):
+        fallback = os.path.join("/dev/shm" if os.path.isdir("/dev/shm") else "/tmp", "preinv_decision_cache")
+        try:
+            os.makedirs(fallback, exist_ok=True)
+        except OSError:
+            return fallback
+        return fallback
+
+
+def _resolve_skill_path_by_name(skill_name: str) -> Optional[str]:
+    for sdir in SKILL_DIRS:
+        spath = os.path.join(sdir, skill_name, "SKILL.md")
+        if os.path.exists(spath):
+            return spath
+    return None
+
+
+def semantic_recover_skills_and_prune_entities(
+    prompt_text: str,
+    matched_skills: List[Tuple[str, str]],
+    candidate_entities: List[Dict[str, Any]],
+    *,
+    session_id: str = "",
+    invocation_num: int = 1,
+    client: Optional[Any] = None,
+    env: Optional[Dict[str, str]] = None,
+) -> Tuple[List[Tuple[str, str]], List[Dict[str, Any]], Dict[str, Any]]:
+    """Surface 1 (opt-in): Step-1 packed choice+noul Tier-2 skill recovery & KG distractor pruning."""
+    skills_out = list(matched_skills)
+    entities_out = list(candidate_entities)
+    if invocation_num > 1:
+        return skills_out, entities_out, {"called": False, "reason": "step_gt_1"}
+    if is_greeting_or_trivial_prompt(prompt_text):
+        return skills_out, entities_out, {"called": False, "reason": "greeting_or_trivial"}
+
+    try:
+        from autonomy_engine.public_decision_client import (
+            DecisionQuestion,
+            get_shared_decision_client,
+            is_decision_mode_enabled,
+        )
+    except ImportError:
+        return skills_out, entities_out, {"called": False, "reason": "client_unavailable"}
+
+    active_client = client
+    if active_client is None:
+        if not is_decision_mode_enabled(env):
+            return skills_out, entities_out, {"called": False, "reason": "decision_mode_off"}
+        active_client = get_shared_decision_client(env=env)
+    elif not active_client.is_enabled():
+        return skills_out, entities_out, {"called": False, "reason": "decision_mode_off"}
+
+    need_skill_recovery = len(skills_out) < 2
+    if not need_skill_recovery and not entities_out:
+        return skills_out, entities_out, {"called": False, "reason": "nothing_to_refine"}
+
+    ent_ids = [str(e.get("id") or "") for e in entities_out]
+    existing_skill_names = {s[0] for s in skills_out}
+    cache_sig = json.dumps(
+        {
+            "sid": session_id or "default",
+            "prompt": prompt_text,
+            "skills": sorted(existing_skill_names),
+            "entities": ent_ids,
+        },
+        sort_keys=True,
+    )
+    cache_hash = hashlib.sha256(cache_sig.encode("utf-8")).hexdigest()[:24]
+    cache_file = os.path.join(_resolve_preinv_decision_cache_dir(env), f"{cache_hash}.json")
+    if session_id and os.path.isfile(cache_file):
+        try:
+            with open(cache_file, "r", encoding="utf-8") as cfh:
+                cached = json.load(cfh)
+            if isinstance(cached, dict) and "recovered_skill" in cached and "pruned_ids" in cached:
+                rec = cached.get("recovered_skill")
+                if isinstance(rec, str) and rec in TRIGGERS and rec not in existing_skill_names:
+                    spath = _resolve_skill_path_by_name(rec)
+                    if spath and len(skills_out) < 2:
+                        skills_out.append((rec, spath))
+                pruned = set(cached.get("pruned_ids") or [])
+                entities_out = [e for e in entities_out if str(e.get("id") or "") not in pruned]
+                return skills_out, entities_out, {"called": False, "cache_hit": True, "recovered_skill": rec, "pruned_ids": sorted(pruned)}
+        except (OSError, ValueError):
+            cache_file = cache_file
+
+    questions: List[Any] = []
+    if need_skill_recovery:
+        skill_criteria = {sname: ", ".join(kws[:4]) for sname, kws in sorted(TRIGGERS.items())}
+        skill_criteria["none"] = "No specialist skill clearly applies to this request"
+        questions.append(
+            DecisionQuestion(
+                qid="skill_recovery",
+                qtype="choice",
+                instructions="Choose the best-matching specialist skill for the user request, or 'none'.",
+                criteria=skill_criteria,
+            )
+        )
+
+    entity_lines: List[str] = []
+    for idx, ent in enumerate(entities_out):
+        eid = str(ent.get("id") or "")
+        lbl = str(ent.get("label") or eid)
+        desc = str(ent.get("description") or "")[:160]
+        entity_lines.append(f"- [{idx}] {eid} ({lbl}): {desc}")
+        questions.append(
+            DecisionQuestion(
+                qid=f"ent_{idx}",
+                qtype="noul",
+                instructions=f"Is Knowledge Graph entity '{eid}' ({lbl}) genuinely relevant to the user request (not a distractor)?",
+            )
+        )
+
+    shared_input = f"User request:\n{prompt_text[:2000]}\n"
+    if entity_lines:
+        shared_input += "\nCandidate Knowledge Graph entities:\n" + "\n".join(entity_lines)
+
+    res = active_client.decide(shared_input, questions)
+    if not res.ok:
+        return skills_out, entities_out, {"called": True, "ok": False, "source": res.source, "error": res.error}
+
+    recovered_skill: Optional[str] = None
+    if need_skill_recovery:
+        sk_ans = res.get("skill_recovery")
+        if (
+            sk_ans is not None
+            and sk_ans.selected in TRIGGERS
+            and sk_ans.selected not in existing_skill_names
+            and sk_ans.confidence >= 0.70
+        ):
+            spath = _resolve_skill_path_by_name(sk_ans.selected)
+            if spath:
+                skills_out.append((sk_ans.selected, spath))
+                recovered_skill = sk_ans.selected
+
+    pruned_ids: List[str] = []
+    kept_entities: List[Dict[str, Any]] = []
+    for idx, ent in enumerate(entities_out):
+        ans = res.get(f"ent_{idx}")
+        if (
+            ans is not None
+            and ans.probability is not None
+            and ans.probability < 0.35
+            and ans.confidence >= 0.70
+        ):
+            pruned_ids.append(str(ent.get("id") or ""))
+        else:
+            kept_entities.append(ent)
+
+    if session_id:
+        try:
+            tmp = f"{cache_file}.{os.getpid()}.tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump({"recovered_skill": recovered_skill, "pruned_ids": pruned_ids}, fh)
+            os.replace(tmp, cache_file)
+        except OSError:
+            pruned_ids = pruned_ids
+
+    return skills_out, kept_entities, {
+        "called": True,
+        "ok": True,
+        "source": res.source,
+        "model": res.model,
+        "recovered_skill": recovered_skill,
+        "pruned_ids": pruned_ids,
+    }
+
+
 def run_pre_invocation_grounding(
     prompt_text: str,
     session_id: str = "live-session",
@@ -1089,6 +1284,7 @@ def run_pre_invocation_grounding(
     cwd: str = "",
     transcript_path: str = "",
     model_name: str = "",
+    invocation_num: int = 1,
 ) -> Dict[str, Any]:
     """Executes live PreInvocation KG + OKF v0.2 + 20-Skill + #T5e + JIT Relay + Adaptive Surfacing grounding."""
     clean_prompt = strip_canary_headers(prompt_text or "")
@@ -1104,13 +1300,22 @@ def run_pre_invocation_grounding(
         c_score = props.get("curation_score", 0.85)
         try:
             props["confidence_bucket_005"] = quantize_confidence_005(float(c_score))
-        except Exception:
+        except (TypeError, ValueError):
             props["confidence_bucket_005"] = 0.85
+
+    matched_skills = resolve_target_skills(clean_prompt)
+    if mode_info["mode"] != "SWE_BENCHMARK_MODE":
+        matched_skills, pinned_entities, _sem_meta = semantic_recover_skills_and_prune_entities(
+            clean_prompt,
+            matched_skills,
+            pinned_entities,
+            session_id=root_conversation_id or session_id,
+            invocation_num=invocation_num,
+        )
 
     seed_ids = [str(e.get("id", "")) for e in pinned_entities if e.get("id")]
     edges = kg_data.get("edges", []) if isinstance(kg_data, dict) else []
     hop2_map = collect_2hop_neighborhood(seed_ids, edges) if seed_ids else {}
-    matched_skills = resolve_target_skills(clean_prompt)
 
     msg_lines: List[str] = []
     if mode_info["mode"] == "SWE_BENCHMARK_MODE" and mode_info["kernel_banner"]:
@@ -1131,7 +1336,7 @@ def run_pre_invocation_grounding(
     # Coalesced Mid-Turn JIT Relay & Model-Aware #T5e Context Handoff
     try:
         from context_handoff_and_jit import assess_t5e_context_pressure, consume_posttool_jit_relay
-        jit_line = consume_posttool_jit_relay(root_conversation_id or session_id)
+        jit_line = consume_posttool_jit_relay(root_conversation_id or session_id, prompt_text=clean_prompt)
         if jit_line:
             msg_lines.append(jit_line)
         if transcript_path:
@@ -1240,8 +1445,20 @@ def main() -> None:
     pinned_entities, delta_entities = resolve_hybrid_entities_pinned_and_delta(
         transcript_path, recent_inputs, kg_data, cwd=cwd
     )
-    matched_entities = pinned_entities + delta_entities
     matched_skills = resolve_target_skills(context_text)
+    raw_inv = payload.get("invocationNum", payload.get("invocation_num", 1))
+    try:
+        inv_num = max(1, int(raw_inv))
+    except (TypeError, ValueError):
+        inv_num = 1
+    matched_skills, pinned_entities, _sem_meta = semantic_recover_skills_and_prune_entities(
+        context_text,
+        matched_skills,
+        pinned_entities,
+        session_id=root_conversation_id,
+        invocation_num=inv_num,
+    )
+    matched_entities = pinned_entities + delta_entities
 
     if matched_entities and should_inject_turn0_kernel(
         max(1, len(recent_inputs)), bool(delta_entities), bool(matched_skills)

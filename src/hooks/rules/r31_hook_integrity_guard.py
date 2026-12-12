@@ -45,6 +45,8 @@ PROTECTED_BASENAMES = {
     "execution_mode_router.py",
     "v421_calibration.py",
     "black_hat_analyzer.py",
+    "public_decision_client.py",
+    "posttool_output_reducer.py",
 }
 
 _WRITE_TOOLS = frozenset({

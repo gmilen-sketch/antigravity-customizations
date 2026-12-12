@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.7.0] - 2026-12-12
+
+### Added
+- **Public `gemini-decision-1` REST Client (`src/autonomy_engine/public_decision_client.py`)**: Pure-stdlib `urllib.request` client (`PublicDecisionClient`, `DecisionQuestion`, `DecisionResult`, `is_decision_mode_enabled`, `get_shared_decision_client`) targeting public `POST https://generativelanguage.googleapis.com/v1beta/decisions` (`x-goog-api-key: $GEMINI_API_KEY`). Strictly opt-in (`AGY_DECISION_MODE=off` by default and disabled whenever `GEMINI_API_KEY` is unset), supporting up to `1,000` packed `noul`/`choice`/`score` questions per request, SHA-256 disk caching under `resolve_cache_dir()`, offline/HTTPS route guards, `30s` fail-open circuit breaker, optional `gemini-3.5-flash-lite` `generateContent` JSON fallback on `429`/`5xx`, `--self-test`, and `--live` probe.
+- **Surface 5 — Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` Output Reducer (`src/autonomy_engine/posttool_output_reducer.py`)**: Wired through `sentinel_dispatch.py` (`evaluate_post_tool_call`) and `multi_harness_hook_adapter.py` (`adapt_post_tool_use` returning `{"overwriteResult": ...}` for Antigravity Core `2.38+` and `additionalContext` for Claude Code, plus `PostToolUse` in `.claude/settings.json`). Deterministically pins Head `<=20`, Tail `<=20`, and Error/Traceback/Exception/FAIL/AssertionError/diff-hunk/exit-code anchors, scores `<=48` middle chunks in 1 packed call (`keep` if `p >= 0.30` or `conf < 0.70`), skips `<4096` B or `<15%` savings, spools `100%` verbatim output to `<cache_dir>/posttool_spool/`, preserves `post_edit_sanity_guard.py`, and strictly excludes file read/edit tools and Goldfish/Judge/Critic verification subagents.
+- **Surfaces 1–4 — Opt-In Semantic Lifecycle Gates**:
+  - **Surface 1 (`src/hooks/kg_pre_invocation_hook.py`)**: Step-1 packed `choice` + `noul` semantic Tier-2 skill recovery (across 20 PD-Q skills) and KG entity distractor pruning cached per `(session_id, prompt_hash)`, with `0` calls on greetings or Steps `2..N`.
+  - **Surface 2 (`src/hooks/rules/rule_11_anonymization.py`)**: Additive `noul` paraphrased PII, secret, or private telemetry check strictly on local external `.md`/`.txt`/`.eml`/`.html` drafts when deterministic checks pass (`0` calls on code edits).
+  - **Surface 3 (`src/hooks/stop_gate_lib/v421_calibration.py` & `src/hooks/agent_stop_black_hat_gate.py`)**: Additive `audit_semantic_stop_rubric()` catching verb-evading unverified completion claims and missing `(Breaks if: ...)` clauses in 1 packed call without ever weakening deterministic `C1..C15c` gates.
+  - **Surface 4 (`src/hooks/context_handoff_and_jit.py`)**: Opt-in coalesced CLI error-recovery scoring (`score_jit_recovery_signals`) when Mid-Turn JIT signals are consumed on the next `PreInvocation`.
+- **Security Wiring & Hermetic Test Suite (`tests/test_v170_public_decision_gates.py`)**: Added `public_decision_client.py` and `posttool_output_reducer.py` to `PROTECTED_BASENAMES` (`r31_hook_integrity_guard.py`) and `HIGH_RISK_PATH_RE` (`v421_calibration.py`), registered `gemini-decision-1` in `ACTIVE_GA_MODEL_CATALOG` (`deprecated_models.py`), hardened API-key error/breaker scrubbing, `NO_NETWORK` cache-key isolation, lone-surrogate and unwritable-spool fail-open handling, generalized `*Error`/`*Exception` anchor pinning, and verification-agent role normalization, and added 7 hermetic local `http.server` mock tests (`56/56` total unit tests passing).
+
 ## [1.6.0] - 2026-12-12
 
 ### Added

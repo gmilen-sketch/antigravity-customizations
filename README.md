@@ -1,22 +1,42 @@
-# Antigravity Customizations Suite (v1.6.0)
+# Antigravity Customizations Suite (v1.7.0)
 
-**Release:** `v1.6.0` · **Tests:** `49/49 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
+**Release:** `v1.7.0` · **Tests:** `56/56 Passing` · **Scope:** `7 Primitives + 4 Domain Packs` · **License:** [MIT](LICENSE)
 
-**Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [What's New in v1.6.0](#-whats-new-in-v160) · [All Prompts](DEPLOY_PROMPT.md) · [4 Domain Packs](#-all-in-one-plugin-role-bundle--4-modular-domain-plugin-packs) · [Included Components](#-what-is-included-v160-clean-room-suite) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
+**Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [What's New in v1.7.0](#-whats-new-in-v170) · [Opt-In Decision Gates](#-opt-in-gemini-decision-1-gates--posttooluse-reducer) · [All Prompts](DEPLOY_PROMPT.md) · [4 Domain Packs](#-all-in-one-plugin-role-bundle--4-modular-domain-plugin-packs) · [Included Components](#-what-is-included-v170-clean-room-suite) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
 
 * **Complete 7-Primitive Customizations Suite**: Ships [plugin.json](plugin.json) (20 discovery keywords), [20 PD-Q Skills](skills/) (7 Tier-1 in [skills.json](skills.json)), [5 Native-Tool Subagents](agents/) with 5/5 scoped `hooks.json`, [6 Governance Rules](rules.json) (`3` `always_on` + `3` `model_decision`), 6-event `ParseHooks` [hooks.json](hooks.json) (`SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`) with fail-closed [run_hook_safe.sh](src/hooks/run_hook_safe.sh), [10 Eager MCP Servers](mcp_config.json), and [3 Sandboxed Sidecars](sidecars.json).
-* **Core 2.38+ Lifecycle, `v4.21` Risk-Tiered Gate & Clean-Room Hardening**: Includes [4 Modular Domain Packs](plugins/), `SessionStart` [lazy_plugin_bootstrap.py](src/hooks/lazy_plugin_bootstrap.py), `PostToolUse` [post_edit_sanity_guard.py](src/hooks/post_edit_sanity_guard.py), `v4.19-v4.21` diff-aware risk calibration ([v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py)), `IML-V2` memory governance, `#T5e` context handoff & `IMP-01`/`IMP-02`/`IMP-07` guards ([context_handoff_and_jit.py](src/hooks/context_handoff_and_jit.py)), the 28-task [Paired A/B Benchmark Runner](scripts/run_ab_benchmark.py), `--profile full|core` install profiles, and non-destructive legacy backup/merge (`--backup-existing`, `--merge-legacy`).
+* **Core 2.38+ Lifecycle, Opt-In `gemini-decision-1` Semantic Gates & `v4.21` Risk-Tiered Gate**: Includes [4 Modular Domain Packs](plugins/), strictly opt-in public `/v1beta/decisions` semantic gates ([public_decision_client.py](src/autonomy_engine/public_decision_client.py)) and Surface-5 Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` output reduction ([posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py)), `SessionStart` [lazy_plugin_bootstrap.py](src/hooks/lazy_plugin_bootstrap.py), `PostToolUse` [post_edit_sanity_guard.py](src/hooks/post_edit_sanity_guard.py), `v4.19-v4.21` diff-aware risk calibration ([v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py)), `IML-V2` memory governance, `#T5e` context handoff & `IMP-01`/`IMP-02`/`IMP-07` guards ([context_handoff_and_jit.py](src/hooks/context_handoff_and_jit.py)), the 28-task [Paired A/B Benchmark Runner](scripts/run_ab_benchmark.py), `--profile full|core` install profiles, and non-destructive legacy backup/merge (`--backup-existing`, `--merge-legacy`).
 * **Cross-Harness Ready**: Installs in one command across **Antigravity CLI** (`agy` `v1.6.0+`), **Antigravity IDE / Web** (`Core 2.38+`), **Claude Code** (`claude`), **Cursor**, **Windsurf**, **Google Cloud Code**, and any MCP-compatible harness.
 
 ---
 
-## ✨ What's New in `v1.6.0`
+## ✨ What's New in `v1.7.0`
 
-* **Active GA Model Catalog & Residency Guard**: Updated [deprecated_models.py](src/hooks/rules/deprecated_models.py) and all 4 root rule mirrors ([AGENTS.md](AGENTS.md), [GEMINI.md](GEMINI.md), [CLAUDE.md](CLAUDE.md), [.cursorrules](.cursorrules)) for Gemini 4 (`neon`, `carbon`, `argon`, `hydrogen`), `gemini-3.8-flash`, `gemini-3.5-flash-lite`, `gemini-nano-banana-3`, `veo-3.1-lite-generate-001`, `gemma-4-26b-a4b-it`, and `claude-*-5-5`, adding rolling `<=60d` retirement and regional data-residency validation while allowing migrations away from retired slugs.
-* **Antigravity Core 2.38+ Hooks & Fail-Closed Wrapper**: Wired `SessionStart` (`lazy_plugin_bootstrap.py`) and `PostToolUse` (`post_edit_sanity_guard.py` -> `{"overwriteResult"}`), hardened [run_hook_safe.sh](src/hooks/run_hook_safe.sh) to fail closed (`force_ask`) on mutating, unknown, or malformed-JSON `PreToolUse` payloads with isolated `PYTHONPYCACHEPREFIX` (`0` repo `.pyc`), and enforced strict native proactive swarm bypass without title spoofing.
-* **Sandboxed Sidecars & Symlink-Safe `flock` KG Cache**: Declared explicit `sandbox` blocks across all 3 `sidecars/*/sidecar.json` manifests, centralized portable path resolution in [runtime_paths.py](src/utils/runtime_paths.py), and upgraded [kg_serving_cache.py](src/knowledge_graph/kg_serving_cache.py) with symlink-preserving `flock` + `RLock` atomic cache locking.
-* **Stop-Gate `v4.21` Calibration & Runtime Security Guards**: Added [stop_gate_lib/v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py) (`T0`/`T1`/`T2`/`T4` diff-aware risk tiers, strict `C11` `--help`/`--version` guard, `C12e` mock-shadowing AST check, `C15c v1.2` visual cognitive-load cap), [execution_mode_router.py](src/hooks/execution_mode_router.py) `v5.1`, hardened shell/scan/R31/R11 gates ([destructive_commands.py](src/hooks/rules/destructive_commands.py), [r31_hook_integrity_guard.py](src/hooks/rules/r31_hook_integrity_guard.py), [rule_11_anonymization.py](src/hooks/rules/rule_11_anonymization.py)), and [adaptive_surfacing_engine.py](src/autonomy_engine/adaptive_surfacing_engine.py).
-* **Conditional Rules, Profiles & Domain Utilities**: Added 3 `model_decision` rules ([rule-architect-and-owl-dag.md](rules/rule-architect-and-owl-dag.md), [rule-workspace-docs-slides.md](rules/rule-workspace-docs-slides.md), [rule-eval-and-benchmark.md](rules/rule-eval-and-benchmark.md)), `--profile full|core` in [install.sh](scripts/install.sh), [cloud_calculators.py](src/autonomy_engine/cloud_calculators.py), [render_bento_topology.py](src/diagram_renderer/render_bento_topology.py), GDocs UTF-16/external-section helpers, OKF SHACL checks, 1-hop Polyphonic diffusion, and macOS CDP support. See [CHANGELOG.md](CHANGELOG.md) for full details.
+* **Public `gemini-decision-1` REST Client (`AGY_DECISION_MODE=off` by Default)**: Added pure-stdlib [public_decision_client.py](src/autonomy_engine/public_decision_client.py) targeting the public `POST https://generativelanguage.googleapis.com/v1beta/decisions` endpoint (`x-goog-api-key: $GEMINI_API_KEY`) with packed `noul`, `choice`, and `score` questions (up to `1,000`/request), SHA-256 disk caching via [runtime_paths.py](src/utils/runtime_paths.py), offline/HTTPS route guard, `30s` fail-open circuit breaker, and optional `gemini-3.5-flash-lite` `generateContent` JSON fallback on `429`/`5xx`. Makes zero outbound HTTP calls when `AGY_DECISION_MODE=off` or `GEMINI_API_KEY` is unset.
+* **Surface 5 — Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` Output Reducer**: Added [posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py) wired through [sentinel_dispatch.py](src/hooks/sentinel_dispatch.py) and [multi_harness_hook_adapter.py](src/hooks/multi_harness_hook_adapter.py) (`overwriteResult` on Antigravity Core `2.38+`; `additionalContext` on Claude Code). Deterministically pins Head `<=20`, Tail `<=20`, and Error/Traceback/Exception/FAIL/AssertionError/diff-hunk/exit-code lines, packs `<=48` middle chunks into 1 single `/v1beta/decisions` call with recall-safe thresholds (`p >= 0.30` or `conf < 0.70`), skips `<4096` B or `<15%` savings, spools `100%` verbatim output to `<cache_dir>/posttool_spool/`, and strictly excludes file read/edit tools (preserving [post_edit_sanity_guard.py](src/hooks/post_edit_sanity_guard.py)) and Goldfish/Judge/Critic verification subagents.
+* **Surfaces 1–4 — Additive Opt-In Semantic Lifecycle Gates**: Wired Step-1 packed Tier-2 skill recovery & KG distractor pruning in [kg_pre_invocation_hook.py](src/hooks/kg_pre_invocation_hook.py) (`0` calls on greetings or Steps `2..N`), paraphrased PII, secret, or private telemetry checks strictly on local external `.md`/`.txt`/`.eml`/`.html` drafts in [rule_11_anonymization.py](src/hooks/rules/rule_11_anonymization.py) (`0` calls on code edits), additive `audit_semantic_stop_rubric()` in [v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py) & [agent_stop_black_hat_gate.py](src/hooks/agent_stop_black_hat_gate.py) catching verb-evading unverified completion claims and missing `(Breaks if: ...)` clauses without ever weakening deterministic `C1..C15c`, and coalesced CLI error-recovery scoring in [context_handoff_and_jit.py](src/hooks/context_handoff_and_jit.py).
+* **Control-Plane Security Hardening & 56-Test Clean-Room Verification**: Added `public_decision_client.py` and `posttool_output_reducer.py` to `PROTECTED_BASENAMES` ([r31_hook_integrity_guard.py](src/hooks/rules/r31_hook_integrity_guard.py)) and `HIGH_RISK_PATH_RE` ([v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py)), registered `gemini-decision-1` in [deprecated_models.py](src/hooks/rules/deprecated_models.py), wired `PostToolUse` in [.claude/settings.json](.claude/settings.json), and added hermetic loopback mock tests in [test_v170_public_decision_gates.py](tests/test_v170_public_decision_gates.py). See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+---
+
+## ⚡ Opt-In `gemini-decision-1` Gates & `PostToolUse` Reducer
+
+All five `v1.7.0` semantic decision surfaces are **disabled by default** (`AGY_DECISION_MODE=off` and always off when `GEMINI_API_KEY` is unset) so default installs and offline CI suites make **zero outbound HTTP calls**. Enable them selectively with your public Gemini API key:
+
+```bash
+export GEMINI_API_KEY="your-public-gemini-api-key"
+export AGY_DECISION_MODE="hybrid"            # off (default) | hybrid | live
+export AGY_DECISION_MODEL="gemini-decision-1"
+export AGY_DECISION_FALLBACK_MODEL="gemini-3.5-flash-lite"  # optional 429/5xx fallback
+export AGY_POSTTOOL_MIN_BYTES=4096           # minimum output size before reducing
+export AGY_POSTTOOL_KEEP_THRESHOLD=0.30      # keep chunk if p>=0.30 or conf<0.70
+
+# Run hermetic local mock self-tests (zero internet calls):
+PYTHONDONTWRITEBYTECODE=1 python3 -B \
+  src/autonomy_engine/public_decision_client.py --self-test
+PYTHONDONTWRITEBYTECODE=1 python3 -B \
+  src/autonomy_engine/posttool_output_reducer.py --self-test
+```
 
 ---
 
@@ -27,7 +47,7 @@
 Paste this prompt directly into **Antigravity IDE / Web**, **Antigravity CLI**, **Claude Code**, **Cursor**, **Windsurf**, or **Cloud Code** (4 additional modular, legacy-merge, and rollback prompts are in [DEPLOY_PROMPT.md](DEPLOY_PROMPT.md)):
 
 ```text
-Deploy and verify the Antigravity Customizations Suite (v1.6.0) without interactive
+Deploy and verify the Antigravity Customizations Suite (v1.7.0) without interactive
 prompts, safely backing up and reviewing any pre-existing user customizations:
 
 1. Clone or update the clean-room repository into ~/antigravity-customizations:
@@ -104,7 +124,7 @@ To prevent an all-or-nothing toggle in the Antigravity UI **Plugins** page, this
 
 ---
 
-## 📦 What Is Included (`v1.6.0` Clean-Room Suite)
+## 📦 What Is Included (`v1.7.0` Clean-Room Suite)
 
 | Component | Count | Capabilities |
 | :--- | :--- | :--- |
@@ -115,14 +135,14 @@ To prevent an all-or-nothing toggle in the Antigravity UI **Plugins** page, this
 | [**Lifecycle & Subagent Hooks**](hooks.json) | 11 Hooks | 6 root `ParseHooks` events ([hooks.json](hooks.json): `SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`) + 5 subagent-scoped `hooks.json` guards (`GOLDFISH-RO-1`, `force_ask`, `IML-V2`, `#T5e`/`IMP-01`/`IMP-02`/`IMP-07`) |
 | [**Two-Tier PD-Q Skills**](AGENT_DIRECTORY.md) | 20 Skills | 7 Tier-1 always-on skills in [skills.json](skills.json) (`-58%` token drop) + 13 Tier-2 skills activated dynamically by [kg_pre_invocation_hook.py](src/hooks/kg_pre_invocation_hook.py) |
 | [**Sentinel & Conditional Rules**](rules.json) | 6 Rules | 3 `always_on` rules ([GEMINI.md](rules/GEMINI.md), [AGENTS.md](rules/AGENTS.md), [no-bullshit.md](rules/no-bullshit.md)) + 3 `model_decision` rules (Architecture/Owl DAG, Workspace Docs/Slides, Eval/Benchmarks) |
-| [**Autonomy Engine, Guards & Benchmark**](src/) | 66 Modules | P0/P1 circuit breakers, Stop-gate [v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py), [adaptive_surfacing_engine.py](src/autonomy_engine/adaptive_surfacing_engine.py), [cloud_calculators.py](src/autonomy_engine/cloud_calculators.py), [render_bento_topology.py](src/diagram_renderer/render_bento_topology.py), [run_ab_benchmark.py](scripts/run_ab_benchmark.py), OKF SHACL + 1-hop diffusion, and 95-digest IP auditor |
+| [**Autonomy Engine, Guards & Benchmark**](src/) | 68 Modules | P0/P1 circuit breakers, opt-in [public_decision_client.py](src/autonomy_engine/public_decision_client.py) & [posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py), Stop-gate [v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py), [adaptive_surfacing_engine.py](src/autonomy_engine/adaptive_surfacing_engine.py), [cloud_calculators.py](src/autonomy_engine/cloud_calculators.py), [render_bento_topology.py](src/diagram_renderer/render_bento_topology.py), [run_ab_benchmark.py](scripts/run_ab_benchmark.py), OKF SHACL + 1-hop diffusion, and 95-digest IP auditor |
 | [**Eager-Loaded MCP Servers**](mcp_config.json) | 10 Servers | [mcp_config.json](mcp_config.json) & [.mcp.json](.mcp.json) with `<=64`-char tool names, native `${PLUGIN_ROOT}` / `${PLUGIN_DATA}` expansion, zero-dep stdlib fallbacks, and `alwaysLoad: true` |
 
 ---
 
 ## 🧪 Verification, A/B Benchmark & Clean-Room Audit
 
-Run the hermetic 49-test verification suite, clean-room IP analyzer, and 28-task A/B benchmark self-test (zero bytecode, zero Web Hub files, 95-digest clean-room IP check, E2E Dreaming & Anti-Overfitting lifecycle, `v1.6.0` adversarial security regression matrix, and `--profile full|core` install verification):
+Run the hermetic 56-test verification suite, clean-room IP analyzer, and 28-task A/B benchmark self-test (zero bytecode, zero Web Hub files, 95-digest clean-room IP check, E2E Dreaming & Anti-Overfitting lifecycle, `v1.7.0` opt-in `gemini-decision-1` gates & Surface-5 reducer mock suite, and `--profile full|core` install verification):
 
 ```bash
 PYTHONDONTWRITEBYTECODE=1 python3 -B -m unittest discover -s tests -p "test_*.py" -v
