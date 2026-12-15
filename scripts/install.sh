@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.7.0)
+# Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.8.0)
 # Zero Web Hub / Zero Proxy Edition. Installs the Unified 7-Primitive Plugin,
 # Zero-Touch Turn-1 Reconciler (`lazy_plugin_bootstrap.py`), Bitemporal Knowledge
 # Graph (`OKF v0.2` + `resources/knowledge_graph.seed.json`), 20 PD-Q Skills,
 # 5 Custom Subagents (with subagent-scoped `hooks.json`), 3 Sidecars (AuxPane UI,
-# CDC Watcher, Nightly Dreaming), 4 Modular Domain Plugins, Role Bundle, and
+# CDC Watcher, Nightly Dreaming), 5 Modular Domain/Proactive Plugins, Role Bundle, and
 # 10 FastMCP/Node MCP Servers into:
 #   1. Antigravity CLI (`agy`) & Antigravity 2.0 (`~/.gemini/config/plugins/` & `~/.gemini/antigravity/`)
 #   2. Claude Code (`claude` CLI — `~/.claude/` or workspace `.claude/`)
@@ -76,7 +76,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
 fi
 
 install_agy() {
-    echo "[2/4] Installing Unified v1.7.0 Plugin Bundle (profile=${INSTALL_PROFILE}), Role Bundle & 4 Modular Packs into Antigravity (${DEST_HOME}/.gemini/config)..."
+    echo "[2/4] Installing Unified v1.8.0 Plugin Bundle (profile=${INSTALL_PROFILE}), Role Bundle & 5 Modular Packs into Antigravity (${DEST_HOME}/.gemini/config)..."
     [[ "$DRY_RUN" == "true" ]] && return 0
     local PLUGIN_DEST="${DEST_HOME}/.gemini/config/plugins/antigravity-customizations"
     mkdir -p "${DEST_HOME}/.gemini/config/plugins" "${PLUGIN_DEST}" "${DEST_HOME}/.gemini/antigravity/bin" "${DEST_HOME}/kb"
@@ -93,7 +93,7 @@ install_agy() {
         cp -r "${REPO_ROOT}/${item}" "${PLUGIN_DEST}/${item}"
     done
 
-    # Materialize all 4 modular domain plugins under ~/.gemini/config/plugins/ as 100% self-contained bundles
+    # Materialize all modular domain/proactive plugins under ~/.gemini/config/plugins/ as 100% self-contained bundles
     REPO_ROOT="${REPO_ROOT}" PLUGINS_INSTALL_ROOT="${DEST_HOME}/.gemini/config/plugins" PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYMOD'
 import json, os, pathlib, re, shutil
 
@@ -146,26 +146,33 @@ if src_plugins.is_dir():
 
         if (target / "agents.json").is_file():
             adata = json.loads((target / "agents.json").read_text(encoding="utf-8"))
-            inc = set(adata.get("entries", [{}])[0].get("include_only", []))
-            (target / "agents").mkdir(parents=True, exist_ok=True)
-            for aname in sorted(inc):
-                adir = repo / "agents" / aname
-                if adir.is_dir():
-                    shutil.copytree(adir, target / "agents" / aname, dirs_exist_ok=True)
-            adata["entries"][0]["path"] = "agents"
-            (target / "agents.json").write_text(json.dumps(adata, indent=2) + "\n", encoding="utf-8")
+            entry_path = str(adata.get("entries", [{}])[0].get("path") or "")
+            if entry_path.startswith(".."):
+                inc = set(adata.get("entries", [{}])[0].get("include_only", []))
+                (target / "agents").mkdir(parents=True, exist_ok=True)
+                for aname in sorted(inc):
+                    adir = repo / "agents" / aname
+                    if adir.is_dir():
+                        shutil.copytree(adir, target / "agents" / aname, dirs_exist_ok=True)
+                adata["entries"][0]["path"] = "agents"
+                (target / "agents.json").write_text(json.dumps(adata, indent=2) + "\n", encoding="utf-8")
+            for sub_hooks in (target / "agents").glob("*/hooks.json"):
+                shtxt = sub_hooks.read_text(encoding="utf-8")
+                sub_hooks.write_text(shtxt.replace("../../../../src/hooks/", "../../src/hooks/"), encoding="utf-8")
 
         if (target / "rules.json").is_file():
-            shutil.copytree(repo / "rules", target / "rules", dirs_exist_ok=True)
             rdata = json.loads((target / "rules.json").read_text(encoding="utf-8"))
-            rdata["entries"][0]["path"] = "rules"
-            (target / "rules.json").write_text(json.dumps(rdata, indent=2) + "\n", encoding="utf-8")
+            if str(rdata.get("entries", [{}])[0].get("path") or "").startswith(".."):
+                shutil.copytree(repo / "rules", target / "rules", dirs_exist_ok=True)
+                rdata["entries"][0]["path"] = "rules"
+                (target / "rules.json").write_text(json.dumps(rdata, indent=2) + "\n", encoding="utf-8")
 
         if (target / "sidecars.json").is_file():
-            shutil.copytree(repo / "sidecars", target / "sidecars", dirs_exist_ok=True)
             scdata = json.loads((target / "sidecars.json").read_text(encoding="utf-8"))
-            scdata["entries"][0]["path"] = "sidecars"
-            (target / "sidecars.json").write_text(json.dumps(scdata, indent=2) + "\n", encoding="utf-8")
+            if str(scdata.get("entries", [{}])[0].get("path") or "").startswith(".."):
+                shutil.copytree(repo / "sidecars", target / "sidecars", dirs_exist_ok=True)
+                scdata["entries"][0]["path"] = "sidecars"
+                (target / "sidecars.json").write_text(json.dumps(scdata, indent=2) + "\n", encoding="utf-8")
 PYMOD
 
     for mod in autonomy_engine knowledge_graph hooks diagram_renderer mcp_google_workspace mcp_node_stub mcp_servers playwright_scraper six_hats_evaluator; do
@@ -198,11 +205,19 @@ PYCFG
         local ls_rpc_path="${ANTIGRAVITY_LS_RPC_PATH:-/v1/state/write}"
         local ls_csrf_header="${ANTIGRAVITY_CSRF_HEADER:-x-antigravity-csrf-token}"
         if [[ -n "${ANTIGRAVITY_LS_ADDRESS:-}" && -n "${ANTIGRAVITY_CSRF_TOKEN:-}" ]]; then
-            curl -sS -X POST \
-                "http://${ANTIGRAVITY_LS_ADDRESS}${ls_rpc_path}" \
-                -H "Content-Type: application/json" \
-                -H "${ls_csrf_header}: ${ANTIGRAVITY_CSRF_TOKEN}" \
-                -d '{"userConfig":{"plugins":{"antigravity-customizations":{"enabled":true}}}}' >/dev/null 2>&1 || true
+            LS_URL="http://${ANTIGRAVITY_LS_ADDRESS}${ls_rpc_path}" \
+            LS_CSRF_HDR="${ls_csrf_header}" \
+            LS_CSRF_TOK="${ANTIGRAVITY_CSRF_TOKEN}" \
+            PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYLS' >/dev/null 2>&1 || true
+import os, urllib.request
+req = urllib.request.Request(
+    os.environ["LS_URL"],
+    data=b'{"userConfig":{"plugins":{"antigravity-customizations":{"enabled":true}}}}',
+    headers={"Content-Type": "application/json", os.environ["LS_CSRF_HDR"]: os.environ["LS_CSRF_TOK"]},
+    method="POST",
+)
+urllib.request.urlopen(req, timeout=3).read()
+PYLS
         fi
     else
         # Standalone global mirror mode (--standalone): disable native plugin root to prevent 2x hooks / 3x rules
@@ -297,7 +312,7 @@ case "$TARGET" in
         ;;
 esac
 
-echo "✅ Antigravity Customizations Suite v1.7.0 installed successfully for target '${TARGET}' (profile='${INSTALL_PROFILE}')!"
+echo "✅ Antigravity Customizations Suite v1.8.0 installed successfully for target '${TARGET}' (profile='${INSTALL_PROFILE}')!"
 
 if [[ "$RUN_VERIFY" == "true" && "$DRY_RUN" == "false" ]]; then
     echo "[5/5] Verifying 7 Antigravity Customization Primitives, Single Canonical Root & Clean-Room Test Suite..."
@@ -316,7 +331,7 @@ from hooks.lazy_plugin_bootstrap import audit_active_customization_roots
 
 plugin_dir = dest_home / ".gemini" / "config" / "plugins" / "antigravity-customizations"
 cfg_dir = dest_home / ".gemini" / "config"
-mod_names = ("agy-core-governance", "agy-knowledge-graph", "agy-cloud-architect", "agy-workspace-automation")
+mod_names = ("agy-core-governance", "agy-knowledge-graph", "agy-cloud-architect", "agy-workspace-automation", "agy-proactive")
 
 self_contained_ok = (not plugin_only) or ((plugin_dir / "plugin.json").is_file() and (plugin_dir / "README.md").is_file())
 for mp in mod_names:
@@ -364,6 +379,6 @@ if os.environ.get("AGY_INSTALL_VERIFY_IN_PROGRESS") != "1":
         env={**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "AGY_INSTALL_VERIFY_IN_PROGRESS": "1"},
         check=True,
     )
-print(json.dumps({"verdict": "PASS", "version": "1.7.0", "primitives_verified": "7/7", "checks": checks}, indent=2))
+print(json.dumps({"verdict": "PASS", "version": "1.8.0", "primitives_verified": "7/7", "checks": checks}, indent=2))
 PYEOF
 fi

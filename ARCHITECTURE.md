@@ -1,4 +1,4 @@
-# Architecture — Antigravity Customizations Suite (v1.7.0)
+# Architecture — Antigravity Customizations Suite (v1.8.0)
 
 ## 1. Design Philosophy: Pure Customizations, Zero Server Infrastructure
 
@@ -27,3 +27,11 @@ All five semantic decision surfaces use [public_decision_client.py](src/autonomy
 3. **Surface 3 (`Stop`)**: Additive `audit_semantic_stop_rubric()` catching verb-evading unverified completion claims and missing `(Breaks if: ...)` option clauses (`v421_calibration.py` + `agent_stop_black_hat_gate.py`), never weakening deterministic `C1..C15c` gates.
 4. **Surface 4 (`PreInvocation` JIT Relay)**: Coalesced CLI error-recovery priority scoring (`context_handoff_and_jit.py`).
 5. **Surface 5 (`PostToolUse`)**: Hybrid Anchor-Pinned + Lossless-Spool output reducer (`posttool_output_reducer.py`) pinning Head/Tail/Error/Traceback/diff/exit anchors, packing `<=48` middle chunks into 1 call, spooling `100%` raw output to `<cache_dir>/posttool_spool/`, and strictly excluding file read/edit tools and Goldfish/Judge/Critic verification subagents.
+
+## 4. Opt-In Proactive Inbox Plugin (`plugins/agy-proactive/`, `v1.8.0`)
+
+Shipped as a self-contained opt-in modular pack (`disabled: true` by default in [plugins/agy-proactive/plugin.json](plugins/agy-proactive/plugin.json)) with zero repository scanning and an opt-in Gmail connector (`gmailConnectorEnabled: false` by default):
+
+1. **Observational Session Completeness Auditor (`Stop`)**: [proactive_session_auditor.py](src/hooks/proactive_session_auditor.py) runs via `run_hook_safe.sh stop_open` (strictly non-blocking `{"decision": "allow"}`), detecting unresolved failing commands, unverified code edits, unresolved stub markers in edited files (bounded read), and deferred-work caveats, writing atomic JSONL records to `${PLUGIN_DATA}/proactive/session_audits.jsonl`.
+2. **Action-Only Editorial Gate**: [proactive_editorial_gate.py](src/autonomy_engine/proactive_editorial_gate.py) drops informational/FYI/digest/receipt/thank-you emails, extracts `actionType`/`actionSummary`/`deadlineHint`, enforces 4-hour presence idle sleep and 7-day auto-pause, auto-retires resolved sessions and replied Gmail threads, and optionally packs `gemini-decision-1` `noul` + `choice` refinement.
+3. **Fail-Closed Background Guard & Control Plane**: [proactive_guard.py](src/hooks/proactive_guard.py) blocks `gmail_send_email`, shell, browser, and `preferences.md` writes on `proactive_bg` turns while permitting reversible `gmail_draft` / `gmail_thread` ([index.js](src/mcp_google_workspace/index.js)); [proactive_ctl_mcp.py](src/mcp_servers/proactive_ctl_mcp.py) and the sandboxed Node.js `SIDEBAR` + `AUX_PANE` sidecar ([main.mjs](plugins/agy-proactive/sidecars/proactive-engine/main.mjs)) provide live triage, SSE updates, and `proactive-chat` steering.

@@ -137,7 +137,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
     def test_02_antigravity_cli_and_2_0_plugin_manifests(self):
         """Verifies plugin.json schema (v1.4.0), 20 keywords (zero deprecated duplicate tags), logo, suggestedPrompts, agents.json, skills.json, rules.json, plugins.json, sidecars.json."""
         ver = pathlib.Path(REPO_ROOT, "VERSION").read_text(encoding="utf-8").strip()
-        self.assertEqual(ver, "1.7.0")
+        self.assertEqual(ver, "1.8.0")
         self.assertTrue(pathlib.Path(REPO_ROOT, "assets", "logo.svg").is_file())
 
         for rel in ["plugin.json", ".antigravity-plugin/plugin.json", ".gemini-plugin/plugin.json", ".claude-plugin/plugin.json"]:
@@ -145,7 +145,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             self.assertTrue(p.is_file(), f"Missing {rel}")
             data = json.loads(p.read_text(encoding="utf-8"))
             self.assertEqual(data["name"], "antigravity-customizations")
-            self.assertEqual(data["version"], "1.7.0")
+            self.assertEqual(data["version"], "1.8.0")
             self.assertTrue(set(data.keys()).issubset(ALLOWED_PLUGIN_JSON_KEYS), f"Unexpected keys in {rel}: {set(data.keys())}")
             self.assertNotIn("tags", data, f"Deprecated duplicate 'tags' key must be absent in {rel}")
             self.assertEqual(len(data["suggestedPrompts"]), 3)
@@ -301,7 +301,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
                 text=True,
                 check=True,
             )
-            self.assertIn("v1.7.0 installed successfully", res.stdout)
+            self.assertIn("v1.8.0 installed successfully", res.stdout)
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "antigravity-customizations", "plugin.json")))
             self.assertTrue(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "plugins", "antigravity-customizations", "hooks.json")))
             self.assertFalse(os.path.isfile(os.path.join(tmp_home, ".gemini", "config", "hooks.json")))
@@ -386,18 +386,19 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
         )
         payload = json.loads(res.stdout)
         self.assertEqual(payload["status"], "ok")
-        self.assertEqual(payload["version"], "1.7.0")
+        self.assertEqual(payload["version"], "1.8.0")
         self.assertEqual(payload["skill_count"], 20)
         self.assertEqual(payload["mcp_server_count"], 10)
-        self.assertEqual(payload["plugin_packs"], 4)
+        self.assertEqual(payload["plugin_packs"], 5)
 
     def test_14_four_modular_domain_plugins(self):
-        """Verifies the 4 modular domain plugins under plugins/ partition all 20 skills, 5 subagents, and 10 MCP servers."""
+        """Verifies modular domain plugins under plugins/ partition all 20 skills, core subagents/MCPs, plus opt-in agy-proactive."""
         expected_dirs = {
             "agy-core-governance",
             "agy-knowledge-graph",
             "agy-cloud-architect",
             "agy-workspace-automation",
+            "agy-proactive",
         }
         plugins_root = pathlib.Path(REPO_ROOT, "plugins")
         found_dirs = {p.name for p in plugins_root.iterdir() if p.is_dir()}
@@ -411,7 +412,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             pjson = json.loads((pdir / "plugin.json").read_text(encoding="utf-8"))
             self.assertTrue(set(pjson.keys()).issubset(ALLOWED_PLUGIN_JSON_KEYS))
             self.assertNotIn("tags", pjson)
-            self.assertEqual(pjson["version"], "1.7.0")
+            self.assertEqual(pjson["version"], "1.8.0")
             if (pdir / "skills.json").is_file():
                 sjson = json.loads((pdir / "skills.json").read_text(encoding="utf-8"))
                 all_skills.update(sjson["entries"][0]["include_only"])
@@ -423,8 +424,8 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
                 all_mcp.update(mjson["mcpServers"].keys())
 
         self.assertEqual(len(all_skills), 20)
-        self.assertEqual(len(all_agents), 5)
-        self.assertEqual(len(all_mcp), 10)
+        self.assertEqual(len(all_agents), 6)
+        self.assertEqual(len(all_mcp), 11)
 
     def test_15_parsehooks_schema_and_cwd_relative_execution(self):
         """Verifies hooks.json uses jsonhook.ParseHooks() map[string]JSONHookSpec schema and executes cleanly from REPO_ROOT."""
@@ -496,7 +497,7 @@ class TestAntigravityCustomizationsSuite(unittest.TestCase):
             self.assertEqual(len(hdata), 2)
 
         seed_kg = json.loads(pathlib.Path(REPO_ROOT, "resources", "knowledge_graph.seed.json").read_text(encoding="utf-8"))
-        self.assertEqual(seed_kg["metadata"]["package_version"], "1.7.0")
+        self.assertEqual(seed_kg["metadata"]["package_version"], "1.8.0")
         self.assertEqual(seed_kg["nodes"], [])
         self.assertEqual(seed_kg["entities"], {})
         self.assertEqual(seed_kg["edges"], [])

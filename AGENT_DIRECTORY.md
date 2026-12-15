@@ -1,4 +1,4 @@
-# Antigravity Customizations Suite — Two-Tier Skill & Subagent Routing Directory (`v1.7.0`)
+# Antigravity Customizations Suite — Two-Tier Skill & Subagent Routing Directory (`v1.8.0`)
 
 ## 1. Two-Tier Skill Activation Architecture (`R2` `-58%` Context Footprint)
 To minimize baseline prompt token consumption while keeping all `20` `PD-Q` enterprise skills immediately accessible:
@@ -43,3 +43,4 @@ To minimize baseline prompt token consumption while keeping all `20` `PD-Q` ente
 | [**black-hat-critic**](agents/black-hat-critic/agent.md) | [hooks.json](agents/black-hat-critic/hooks.json) | Single-stage adversarial deliverable fallback verifier |
 | [**dreaming-improvement-reasoner**](agents/dreaming-improvement-reasoner/agent.md) | [hooks.json](agents/dreaming-improvement-reasoner/hooks.json) | Nightly Dreaming Pareto error-cluster causal synthesizer |
 | [**workspace-housekeeper**](agents/workspace-housekeeper/agent.md) | [hooks.json](agents/workspace-housekeeper/hooks.json) | Post-dreaming workspace hygiene and mirror synchronization |
+| [**proactive-chat**](plugins/agy-proactive/agents/proactive-chat/agent.md) | [hooks.json](plugins/agy-proactive/agents/proactive-chat/hooks.json) | Opt-in Proactive Inbox steering desk (`plugins/agy-proactive/`, `disabled: true` by default) |

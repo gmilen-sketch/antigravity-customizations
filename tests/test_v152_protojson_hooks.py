@@ -272,7 +272,7 @@ class TestV152ProtojsonHooks(unittest.TestCase):
         """Verifies every MCP tool across root and all 4 modular packs satisfies ^[a-zA-Z0-9_-]{1,64}$ under mcp_<plugin>_<server>_<tool>."""
         tool_re = re.compile(r"^[a-zA-Z0-9_-]{1,64}$")
         rpc_input = (
-            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "audit", "version": "1.7.0"}}}) + "\n"
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2024-11-05", "capabilities": {}, "clientInfo": {"name": "audit", "version": "1.8.0"}}}) + "\n"
             + json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized", "params": {}}) + "\n"
             + json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list", "params": {}}) + "\n"
         )
@@ -283,7 +283,7 @@ class TestV152ProtojsonHooks(unittest.TestCase):
                 pname = json.loads((pdir / "plugin.json").read_text(encoding="utf-8"))["name"]
                 plugin_configs.append((pname, pdir, pdir / "mcp_config.json"))
 
-        self.assertEqual(len(plugin_configs), 5, "Expected root plugin + 4 modular packs")
+        self.assertEqual(len(plugin_configs), 6, "Expected root plugin + 5 modular packs")
         checked_root_tools = 0
         checked_pack_tools = 0
         max_full_len = 0
@@ -333,7 +333,7 @@ class TestV152ProtojsonHooks(unittest.TestCase):
                     else:
                         checked_pack_tools += 1
 
-        self.assertEqual(checked_root_tools, 29)
+        self.assertEqual(checked_root_tools, 31)
         self.assertGreaterEqual(checked_pack_tools, 20)
         self.assertLessEqual(max_full_len, 64)
 

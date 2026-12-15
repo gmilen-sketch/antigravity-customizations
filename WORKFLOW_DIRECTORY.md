@@ -1,4 +1,4 @@
-# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.7.0`)
+# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.8.0`)
 
 ## 1. Lifecycle Hooks, Benchmark Runner & Security Gate (`hooks.json`, `src/hooks/` & `scripts/`)
 | Hook / Script Module | Event / Mode Binding | Purpose |
@@ -56,3 +56,14 @@
 | [public_decision_client.py](src/autonomy_engine/public_decision_client.py) | Pure-stdlib `POST /v1beta/decisions` (`gemini-decision-1`) client with `noul`/`choice`/`score` packing, SHA-256 disk cache, `30s` fail-open breaker, offline route guard & optional `gemini-3.5-flash-lite` fallback (`AGY_DECISION_MODE=off` default) |
 | [posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py) | Surface-5 Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` reducer (`>=4096` B, `<=48` chunks in 1 call, strict read/edit & Goldfish/Judge/Critic exclusions, `<cache_dir>/posttool_spool/`) |
 | [test_v170_public_decision_gates.py](tests/test_v170_public_decision_gates.py) | Hermetic local `http.server` mock regression suite verifying `public_decision_client.py`, Surfaces 1–5, and `r31`/`v421` security wiring |
+
+## v1.8.0 Opt-In Session Completeness + Action-Only Gmail Proactive Inbox (`plugins/agy-proactive/`)
+
+| Script | Role & Purpose |
+| :--- | :--- |
+| [proactive_session_auditor.py](src/hooks/proactive_session_auditor.py) | Observational `Stop` hook (strictly `{"decision": "allow"}`, wired via `run_hook_safe.sh stop_open`) detecting failing commands, unverified code edits, unresolved stubs (`TODO`/`FIXME`/`NotImplementedError`/`TBD`), and deferred-work caveats, writing atomic JSONL audits to `${PLUGIN_DATA}/proactive/session_audits.jsonl` |
+| [proactive_editorial_gate.py](src/autonomy_engine/proactive_editorial_gate.py) | Session completeness + opt-in action-only Gmail (`gmail_connector_enabled=False` default) delta fingerprinting, 4h presence idle sleep, informational email dropping, `actionType`/`actionSummary`/`deadlineHint` extraction, auto-retire on `complete: true`/sent threads, and packed `gemini-decision-1` `noul` + `choice` gating |
+| [proactive_guard.py](src/hooks/proactive_guard.py) | Fail-closed `PreToolUse` command hook on `proactive_bg` turns: blocks `gmail_send_email`, shell, browser, and `preferences.md` writes while allowing reversible `gmail_draft` |
+| [proactive_ctl_mcp.py](src/mcp_servers/proactive_ctl_mcp.py) | Stdio FastMCP control server (`proactive_status`, `proactive_list`, `proactive_settings`, `proactive_triage`, `proactive_prefs`) for CLI, Claude Code, and `proactive-chat` steering |
+| [main.mjs](plugins/agy-proactive/sidecars/proactive-engine/main.mjs) | Zero-dependency Node.js `SIDEBAR` + `AUX_PANE` Proactive Inbox sidecar monitoring internal session audits (`session_audits.jsonl` + `product.v1.ConversationService`) and opt-in action-only Gmail REST with reversible `users.drafts.create` staging |
+| [test_agy_proactive_sessions_gmail.py](tests/test_agy_proactive_sessions_gmail.py) | Hermetic unit & loopback E2E verification suite for `plugins/agy-proactive/`, `proactive_session_auditor.py`, opt-in action-only Gmail classification, safety guard, and `install.sh` materialization |

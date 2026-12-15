@@ -209,7 +209,7 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
         self.assertTrue(tldr_res["passed"], f"TL;DR check failed: {tldr_res}")
 
     def test_30_force_ask_scratch_rm_exemption_and_l3_anti_spin(self):
-        """Verifies force_ask destructive mediation, /tmp scratch rm -rf exemption, retired gemini-3.5-pro block, and L3 anti-spin."""
+        """Verifies force_ask destructive mediation, /tmp scratch rm -rf exemption, retired gemini-2.5-pro block, and L3 anti-spin."""
         scratch_ok = evaluate_tool_call({
             "toolName": "run_command",
             "toolArgs": {"CommandLine": "rm -rf /tmp/test_scratch_dir_123"},
@@ -224,7 +224,7 @@ class TestV150V390SyncAndIpAudit(unittest.TestCase):
 
         dep_mod = evaluate_tool_call({
             "toolName": "write_file",
-            "toolArgs": {"Path": "/tmp/client.py", "Content": 'MODEL = "gemini-3.5-pro"\n'},
+            "toolArgs": {"Path": "/tmp/client.py", "Content": 'MODEL = "gemini-2.5-pro"\n'},
         })
         self.assertEqual(dep_mod["decision"], "deny")
 

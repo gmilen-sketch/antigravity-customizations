@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# Antigravity Customizations Suite — Clean-Slate Uninstaller (v1.6.0)
+# Antigravity Customizations Suite — Clean-Slate Uninstaller (v1.8.0)
 # Removes installed plugin bundles, modular domain packs, and plugin_data state,
 # restores backed-up standalone rules from legacy_standalone_backup/, and calls
 # the local Language Server state endpoint if active.
@@ -35,11 +35,19 @@ echo "[1/3] Disabling plugin state in Language Server (if active)..."
 if [[ "$DRY_RUN" == "false" && -n "${ANTIGRAVITY_LS_ADDRESS:-}" && -n "${ANTIGRAVITY_CSRF_TOKEN:-}" ]]; then
     LS_RPC_PATH="${ANTIGRAVITY_LS_RPC_PATH:-/v1/state/write}"
     LS_CSRF_HEADER="${ANTIGRAVITY_CSRF_HEADER:-x-antigravity-csrf-token}"
-    curl -sS -X POST \
-        "http://${ANTIGRAVITY_LS_ADDRESS}${LS_RPC_PATH}" \
-        -H "Content-Type: application/json" \
-        -H "${LS_CSRF_HEADER}: ${ANTIGRAVITY_CSRF_TOKEN}" \
-        -d '{"userConfig":{"plugins":{"antigravity-customizations":{"enabled":false}}}}' >/dev/null 2>&1 || true
+    LS_URL="http://${ANTIGRAVITY_LS_ADDRESS}${LS_RPC_PATH}" \
+    LS_CSRF_HDR="${LS_CSRF_HEADER}" \
+    LS_CSRF_TOK="${ANTIGRAVITY_CSRF_TOKEN}" \
+    PYTHONDONTWRITEBYTECODE=1 python3 -B - << 'PYLS_OFF' >/dev/null 2>&1 || true
+import os, urllib.request
+req = urllib.request.Request(
+    os.environ["LS_URL"],
+    data=b'{"userConfig":{"plugins":{"antigravity-customizations":{"enabled":false}}}}',
+    headers={"Content-Type": "application/json", os.environ["LS_CSRF_HDR"]: os.environ["LS_CSRF_TOK"]},
+    method="POST",
+)
+urllib.request.urlopen(req, timeout=3).read()
+PYLS_OFF
 fi
 
 echo "[2/3] Restoring any backed-up standalone rules and removing plugin directories..."
@@ -50,7 +58,7 @@ if [[ "$DRY_RUN" == "false" ]]; then
         cp -r "${BACKUP_DIR}/"* "${DEST_HOME}/.gemini/config/rules/" 2>/dev/null || true
     fi
 
-    for pdir in antigravity-customizations agy-core-governance agy-knowledge-graph agy-cloud-architect agy-workspace-automation; do
+    for pdir in antigravity-customizations agy-core-governance agy-knowledge-graph agy-cloud-architect agy-workspace-automation agy-proactive; do
         rm -rf "${DEST_HOME}/.gemini/config/plugins/${pdir}"
     done
     rm -rf "${DEST_HOME}/.gemini/antigravity/plugin_data/antigravity-customizations"
@@ -67,4 +75,4 @@ if [[ "$DRY_RUN" == "false" ]]; then
     done
 fi
 
-echo "✅ Antigravity Customizations Suite v1.6.0 uninstalled cleanly (vanilla clean slate verified)!"
+echo "✅ Antigravity Customizations Suite v1.8.0 uninstalled cleanly (vanilla clean slate verified)!"

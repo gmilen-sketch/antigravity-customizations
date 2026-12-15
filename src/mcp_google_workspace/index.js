@@ -29,6 +29,34 @@ const TOOL_SPECS = [
     },
   },
   {
+    name: "gmail_thread",
+    _meta: { "antigravity/alwaysLoad": true },
+    description: "Read metadata headers and snippets for a Gmail thread (read-only).",
+    inputSchema: {
+      type: "object",
+      properties: {
+        threadId: { type: "string", description: "Gmail thread ID to inspect" },
+      },
+      required: ["threadId"],
+    },
+  },
+  {
+    name: "gmail_draft",
+    _meta: { "antigravity/alwaysLoad": true },
+    description: "Stage a reversible Gmail draft reply or new draft without sending.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        to: { type: "string", description: "Recipient email address" },
+        subject: { type: "string", description: "Draft subject line" },
+        body: { type: "string", description: "Draft body content (plain text or HTML)" },
+        threadId: { type: "string", description: "Optional Gmail thread ID to attach draft reply to" },
+        inReplyTo: { type: "string", description: "Optional RFC 2822 Message-Id header for reply threading" },
+      },
+      required: ["to", "subject", "body"],
+    },
+  },
+  {
     name: "gmail_send_email",
     _meta: { "antigravity/alwaysLoad": true },
     description: "Send an email message to a recipient.",
@@ -93,20 +121,38 @@ const TOOL_SPECS = [
   },
 ];
 
-function makeEmail(to, subject, body) {
-  const str = [
-    `To: ${to}`,
-    "Content-Type: text/html; charset=utf-8",
+function sanitizeHeaderValue(val) {
+  return String(val || "").replace(/[\r\n]+/g, " ").trim();
+}
+
+function makeEmail(to, subject, body, opts = {}) {
+  const headers = [
+    `To: ${sanitizeHeaderValue(to)}`,
+    `Content-Type: ${opts.plainText ? "text/plain" : "text/html"}; charset=utf-8`,
     "MIME-Version: 1.0",
-    `Subject: ${subject}`,
-    "",
-    body,
-  ].join("\r\n");
+    `Subject: ${sanitizeHeaderValue(subject)}`,
+  ];
+  if (opts.inReplyTo) {
+    const cleanRef = sanitizeHeaderValue(opts.inReplyTo);
+    headers.push(`In-Reply-To: ${cleanRef}`);
+    headers.push(`References: ${cleanRef}`);
+  }
+  const str = [...headers, "", String(body || "")].join("\r\n");
   return Buffer.from(str)
     .toString("base64")
     .replace(/\+/g, "-")
     .replace(/\//g, "_")
     .replace(/=+$/, "");
+}
+
+function extractHeaderMap(headersList = []) {
+  const out = {};
+  for (const h of headersList) {
+    if (h && typeof h.name === "string") {
+      out[h.name.toLowerCase()] = String(h.value || "");
+    }
+  }
+  return out;
 }
 
 function httpsJsonRequest(urlStr, method = "GET", headers = {}, bodyStr = null) {
@@ -215,14 +261,90 @@ async function executeWorkspaceToolRest(name, args = {}) {
         const details = await Promise.all(
           msgs.map(async (m) => {
             const d = await httpsJsonRequest(
-              `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=minimal`,
+              `https://gmail.googleapis.com/gmail/v1/users/me/messages/${encodeURIComponent(m.id)}?format=metadata&metadataHeaders=Subject&metadataHeaders=From&metadataHeaders=Date`,
               "GET",
               authHeaders
             );
-            return { id: m.id, snippet: d.snippet || "" };
+            const hdrs = extractHeaderMap((d.payload && d.payload.headers) || []);
+            return {
+              id: m.id,
+              threadId: d.threadId || m.threadId || "",
+              from: hdrs.from || "",
+              subject: hdrs.subject || "",
+              date: hdrs.date || "",
+              labelIds: d.labelIds || [],
+              snippet: d.snippet || "",
+            };
           })
         );
         return { content: [{ type: "text", text: JSON.stringify(details, null, 2) }] };
+      }
+      case "gmail_thread":
+      case "gmail_get_thread": {
+        const threadId = String(args.threadId || "").trim();
+        if (!threadId) {
+          return { isError: true, content: [{ type: "text", text: "Missing required threadId" }] };
+        }
+        const metaParams = [
+          "format=metadata",
+          "metadataHeaders=Subject",
+          "metadataHeaders=From",
+          "metadataHeaders=To",
+          "metadataHeaders=Date",
+          "metadataHeaders=Message-Id",
+        ].join("&");
+        const res = await httpsJsonRequest(
+          `https://gmail.googleapis.com/gmail/v1/users/me/threads/${encodeURIComponent(threadId)}?${metaParams}`,
+          "GET",
+          authHeaders
+        );
+        const messages = (res.messages || []).map((m) => {
+          const hdrs = extractHeaderMap((m.payload && m.payload.headers) || []);
+          return {
+            id: m.id || "",
+            threadId: m.threadId || threadId,
+            from: hdrs.from || "",
+            to: hdrs.to || "",
+            subject: hdrs.subject || "",
+            date: hdrs.date || "",
+            messageId: hdrs["message-id"] || "",
+            labelIds: m.labelIds || [],
+            snippet: m.snippet || "",
+          };
+        });
+        return { content: [{ type: "text", text: JSON.stringify({ threadId, messages }, null, 2) }] };
+      }
+      case "gmail_draft":
+      case "gmail_create_draft": {
+        const raw = makeEmail(args.to, args.subject, args.body, {
+          inReplyTo: args.inReplyTo,
+          plainText: Boolean(args.plainText),
+        });
+        const msgObj = { raw };
+        if (args.threadId) msgObj.threadId = String(args.threadId).trim();
+        const res = await httpsJsonRequest(
+          "https://gmail.googleapis.com/gmail/v1/users/me/drafts",
+          "POST",
+          authHeaders,
+          JSON.stringify({ message: msgObj })
+        );
+        return {
+          content: [
+            {
+              type: "text",
+              text: JSON.stringify(
+                {
+                  status: "draft_created",
+                  draftId: res.id || "",
+                  messageId: (res.message && res.message.id) || "",
+                  threadId: (res.message && res.message.threadId) || args.threadId || "",
+                },
+                null,
+                2
+              ),
+            },
+          ],
+        };
       }
       case "gmail_send_email": {
         const raw = makeEmail(args.to, args.subject, args.body);
@@ -314,7 +436,7 @@ async function handleJsonRpc(msg) {
       result: {
         protocolVersion: params.protocolVersion || "2024-11-05",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "google-workspace-mcp", version: "1.7.0" },
+        serverInfo: { name: "google-workspace-mcp", version: "1.8.0" },
       },
     };
   }
@@ -360,22 +482,34 @@ function startStdlibStdioServer() {
   });
 }
 
-(async function bootstrap() {
-  try {
-    const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
-    const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
-    const { CallToolRequestSchema, ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
-    const server = new Server(
-      { name: "google-workspace-mcp", version: "1.7.0" },
-      { capabilities: { tools: {} } }
-    );
-    server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_SPECS }));
-    server.setRequestHandler(CallToolRequestSchema, async (req) =>
-      executeWorkspaceToolRest(req.params.name, req.params.arguments || {})
-    );
-    const transport = new StdioServerTransport();
-    await server.connect(transport);
-  } catch (_) {
-    startStdlibStdioServer();
-  }
-})();
+module.exports = {
+  TOOL_SPECS,
+  makeEmail,
+  extractHeaderMap,
+  sanitizeHeaderValue,
+  resolveAccessToken,
+  executeWorkspaceToolRest,
+  handleJsonRpc,
+};
+
+if (require.main === module) {
+  (async function bootstrap() {
+    try {
+      const { Server } = require("@modelcontextprotocol/sdk/server/index.js");
+      const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
+      const { CallToolRequestSchema, ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
+      const server = new Server(
+        { name: "google-workspace-mcp", version: "1.8.0" },
+        { capabilities: { tools: {} } }
+      );
+      server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_SPECS }));
+      server.setRequestHandler(CallToolRequestSchema, async (req) =>
+        executeWorkspaceToolRest(req.params.name, req.params.arguments || {})
+      );
+      const transport = new StdioServerTransport();
+      await server.connect(transport);
+    } catch (_) {
+      startStdlibStdioServer();
+    }
+  })();
+}

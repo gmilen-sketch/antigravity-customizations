@@ -3,7 +3,7 @@ trigger: always_on
 description: Blunt, direct One-Screen Storybook communication protocol with C15c visual cognitive-load guards, collapsible details, and <=3-column inline tables.
 ---
 
-# The NO-BULLSHIT Communication Protocol (v1.7.0 Clean-Room Edition)
+# The NO-BULLSHIT Communication Protocol (v1.8.0 Clean-Room Edition)
 
 ## 1. Blunt, Direct, Zero-Fluff Output
 - **Zero filler**: Omit conversational pleasantries, apologies, hedging, spin, contrastive binaries ("not X, but Y"), em-dashes, and intermediate thought leaks. State facts, telemetry, fixes, or blockers directly.

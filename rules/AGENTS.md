@@ -3,7 +3,7 @@ trigger: always_on
 description: Core enterprise execution contract, active GA model catalog, P0/P1/IML-V2 guardrails, and Black-Hat v4.21 Stop Gate.
 ---
 
-# Enterprise Agentic Execution & Autonomy Rules (v1.7.0 Clean-Room Edition)
+# Enterprise Agentic Execution & Autonomy Rules (v1.8.0 Clean-Room Edition)
 
 ## 1. Epistemic Grounding, Bitemporal Knowledge Graph SSOT & Runtime Guardrails
 - **Knowledge Graph Single Source of Truth (SSOT)**: Query `~/.gemini/antigravity/knowledge_graph.json` (portable serving cache via `src/utils/runtime_paths.py`, symlink-safe `flock` + `RLock`) and Open Knowledge Format (`kb/`) dossiers first; verified graph facts strictly supersede base LLM assumptions (`GCS = 1.000`, `0%` guesses).

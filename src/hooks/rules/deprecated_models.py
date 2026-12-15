@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rule 28: Deprecated / Prohibited Model & Lifecycle Residency Detector (v1.7.0).
+"""Rule 28: Deprecated / Prohibited Model & Lifecycle Residency Detector (v1.8.0).
 
 Role:
   PreToolUse Model Catalog & Data-Residency Guard (`src/hooks/rules/deprecated_models.py`).
@@ -26,7 +26,7 @@ ACTIVE_GA_MODEL_CATALOG = {
     "balanced": ("gemini-4-hydrogen", "gemini-3.8-flash"),
     "high_qps": ("gemini-3.5-flash-lite",),
     "decision": ("gemini-decision-1",),
-    "third_party": ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
+    "partner": ("claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"),
     "media": ("gemini-nano-banana-3", "gemini-omni-1.2-flash", "veo-3.1-lite-generate-001"),
     "embeddings": ("gemini-embedding-001", "gemini-embedding-2"),
     "open_weights": ("gemma-3", "gemma-4-26b-a4b-it"),

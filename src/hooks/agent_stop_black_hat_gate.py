@@ -1527,6 +1527,17 @@ def evaluate(payload: Dict[str, Any]) -> Dict[str, Any]:
     if agent_name in NON_GATED_AGENTS:
         return allow(f"agent {agent_name} is exempt", restore_cards=False)
 
+    bg_tags = {
+        str(t).strip().lower()
+        for k in ("tags", "conversationTags", "trajectoryTags")
+        for t in (payload.get(k) if isinstance(payload.get(k), list) else [])
+    }
+    if (
+        str(os.environ.get("AGY_PROACTIVE_BG") or "").strip().lower() in ("1", "true", "yes")
+        or bool({"proactive_bg", "proactive_internal_scan", "proactive_work_ahead"} & bg_tags)
+    ):
+        return allow("proactive background turn exempt from interactive stop gate", restore_cards=False)
+
     if fully_idle is False:
         return allow("dependents still running", restore_cards=False)
 

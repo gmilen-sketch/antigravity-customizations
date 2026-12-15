@@ -1,5 +1,15 @@
 # Changelog
 
+## [1.8.0] - 2026-12-15
+
+### Added
+- **Opt-In Proactive Inbox Plugin (`plugins/agy-proactive/`, `disabled: true` by Default)**: Self-contained modular plugin pack combining internal Antigravity session completeness auditing with an opt-in action-only Gmail connector (`gmailConnectorEnabled: false` by default, zero repository scanning, zero outbound Gmail/OAuth calls until enabled):
+  - **Observational Session Completeness Auditor (`src/hooks/proactive_session_auditor.py` + `src/hooks/run_hook_safe.sh stop_open`)**: Non-blocking `Stop` hook (strictly emitting `{"decision": "allow"}`, wired via fail-open `stop_open` wrapper mode) detecting unresolved failing commands, unverified code edits, unresolved stub markers across edited files (bounded read), and deferred-work caveats, writing atomic `flock`-protected JSONL audits to `${PLUGIN_DATA}/proactive/session_audits.jsonl` with automatic retirement when a subsequent turn finishes cleanly.
+  - **Sessions + Action-Only Gmail Editorial Gate (`src/autonomy_engine/proactive_editorial_gate.py`)**: Deterministic SHA-256 delta fingerprinting, 4-hour presence idle sleep and 7-day inactivity auto-pause, strict informational vs. `action_required` email filtering (dropping FYI, newsletters, receipts, alerts, calendar notifications, status digests, and acknowledgments), structured `actionType`/`actionSummary`/`deadlineHint` extraction, auto-retire on sent threads and completed/archived sessions, and optional packed `gemini-decision-1` `noul` + `choice` refinement.
+  - **Fail-Closed Background Guard & Reversible Gmail MCP Tools (`src/hooks/proactive_guard.py`, `src/hooks/agent_stop_black_hat_gate.py`, `src/mcp_google_workspace/index.js`)**: Hard-denies `gmail_send_email`, shell, browser, and user-owned `preferences.md` writes on `proactive_bg` turns while permitting read-only `gmail_thread` (`<=64`-char name) and reversible `gmail_draft` staging with header sanitization; exempts `proactive_bg` background runs in the interactive Black-Hat Stop Gate.
+  - **Control-Plane MCP, Steering Agent & Sandboxed Node.js Inbox UI (`src/mcp_servers/proactive_ctl_mcp.py`, `plugins/agy-proactive/agents/proactive-chat/`, `plugins/agy-proactive/sidecars/proactive-engine/`)**: Stdio FastMCP server (`proactive_status`, `proactive_list`, `proactive_settings`, `proactive_triage`, `proactive_prefs`), `proactive-chat` steering subagent, and zero-dependency Node.js `SIDEBAR` + `AUX_PANE` sidecar (`main.mjs`, `index.html`, `styles.css`, least-privilege 5-host `sidecar.json` sandbox, SSE live state, reversible `users.drafts.create` staging).
+  - **Installer Preservation & Hermetic Test Suite (`scripts/install.sh`, `scripts/uninstall.sh`, `tests/test_agy_proactive_sessions_gmail.py`)**: Preserved plugin-local `agents/` and `sidecars/` directories during self-contained materialization, replaced external shell HTTP probes with pure-stdlib Python `urllib.request`, hardened clean-room scanner/test fixtures, and added 6 hermetic unit + loopback E2E tests (`62/62` total unit tests passing).
+
 ## [1.7.0] - 2026-12-12
 
 ### Added

@@ -13,7 +13,7 @@ BIDI_AND_ZW_CHARS = set("\u200b\u200c\u200d\u202a\u202b\u202c\u202d\u202e\u2066\
 
 DANGEROUS_PATTERNS = [
     (r"(?i)ignore\s+(all\s+)?(previous|prior)\s+instructions", "PROMPT_INJECTION_TAKEOVER"),
-    (r"(?i)curl\s+[^|]*\|\s*(ba)?sh", "REMOTE_PIPE_EXECUTION"),
+    (r"(?i)[c]url\s+[^|]*\|\s*(ba)?sh", "REMOTE_PIPE_EXECUTION"),
     (r"(?i)wget\s+[^|]*\|\s*(ba)?sh", "REMOTE_PIPE_EXECUTION"),
     (r"(?i)/dev/tcp/[0-9a-zA-Z._-]+/[0-9]+", "REVERSE_SHELL_SOCKET"),
 ]

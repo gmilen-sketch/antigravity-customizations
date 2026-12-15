@@ -9,13 +9,14 @@
 #   2. Native Proactive Swarm fast-path bypass (strictly `hideFromConversationList` /
 #      `isProactive` / agent identity — never free-text conversation titles).
 #   3. Fail-closed crash safety: `PreInvocation`/`PostInvocation`/`PostToolUse`/
-#      `SessionStart` fail open (`{}`), `Stop` fails closed (`continue`), and
+#      `SessionStart` fail open (`{}`), `Stop` (`stop`) fails closed (`continue`),
+#      observational `Stop` (`stop_open`) fails open (`allow`), and
 #      `PreToolUse` fails closed (`force_ask`) on mutating, unknown, or malformed-JSON
 #      inputs while keeping verified read-only tools fail-open (`allow`).
 #   4. Clean stdout buffering so partial crashes never emit corrupt JSON.
 # How It Is Used: Invoked by `hooks.json`, `plugins/*/hooks.json`, and
 #   `agents/*/hooks.json` as:
-#     /bin/sh ./src/hooks/run_hook_safe.sh [allow|pre_inv|stop] ./src/hooks/<script>.py [args...]
+#     /bin/sh ./src/hooks/run_hook_safe.sh [allow|pre_inv|stop|stop_open] ./src/hooks/<script>.py [args...]
 # ==============================================================================
 
 _uid="${USER:-agent}"
@@ -39,7 +40,7 @@ fi
 SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 MODE_ARG=""
 case "${1:-}" in
-  allow|pre_inv|stop)
+  allow|pre_inv|stop|stop_open)
     MODE_ARG="$1"
     shift
     ;;
@@ -146,6 +147,8 @@ READONLY_TOOLS = {
 def fallback_for(m, p, reason, bad_json):
     if m == "pre_inv":
         return {}
+    if m == "stop_open":
+        return {"decision": "allow"}
     if m == "stop":
         return {"decision": "continue", "reason": f"Stop hook error fallback (fail-closed): {reason}"}
     if bad_json:
@@ -163,7 +166,7 @@ def fallback_for(m, p, reason, bad_json):
         "reason": f"PreToolUse hook fallback (fail-closed for mutating/unknown tool `{tlabel}`): {reason}",
     }
 
-if parse_failed and mode in ("allow", "stop"):
+if parse_failed and mode in ("allow", "stop", "stop_open"):
     sys.stdout.write(json.dumps(fallback_for(mode, payload, "malformed JSON stdin", True)) + "\n")
     raise SystemExit(0)
 
