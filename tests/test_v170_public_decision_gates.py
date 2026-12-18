@@ -753,6 +753,101 @@ class TestV170PublicDecisionGates(unittest.TestCase):
                 self.assertTrue(is_excluded_agent(role_variant), role_variant)
                 self.assertTrue(is_excluded_agent("", {"role": role_variant}), role_variant)
 
+    def test_56_issue7_live_wire_format_noul_score_criteria_and_usage(self):
+        """Regression for Issue #7: noul key, score criteria list (incl. Mapping & >1000 batches), and top-level usage."""
+        seen_criteria = []
+
+        def _strict_handler(path: str, headers: Dict[str, str], body: Dict[str, Any]) -> Tuple[int, Dict[str, Any]]:
+            if not path.endswith("/v1beta/decisions"):
+                return 404, {"error": "not_found"}
+            answers = {}
+            for qid, qdef in (body.get("questions") or {}).items():
+                qt = qdef.get("type")
+                if qt == "score":
+                    crit = qdef.get("criteria")
+                    if not isinstance(crit, list):
+                        return 400, {"error": "score criteria must be a list of strings"}
+                    seen_criteria.append(crit)
+                    answers[qid] = {"type": "score", "score": 0.62, "confidence": 0.88}
+                elif qt == "choice":
+                    if not isinstance(qdef.get("criteria"), dict):
+                        return 400, {"error": "choice criteria must be a dict"}
+                    answers[qid] = {"type": "choice", "choice": next(iter(qdef["criteria"])), "confidence": 0.91}
+                else:
+                    answers[qid] = {"type": "noul", "noul": 0.977, "confidence": 0.977}
+            return 200, {
+                "answers": answers,
+                "usage": {"total_input_tokens": 120, "total_output_tokens": 0, "total_tokens": 120, "cached": True},
+            }
+
+        with _LocalDecisionMockServer(_strict_handler) as srv, tempfile.TemporaryDirectory() as tmp:
+            client = PublicDecisionClient(api_key="test-key", mode="live", base_url=srv.base_url, cache_dir=tmp)
+            qs = [
+                DecisionQuestion("n1", "noul", "Action needed?"),
+                DecisionQuestion("c1", "choice", "Kind?", {"reply": "Reply", "other": "Other"}),
+                DecisionQuestion("s_map", "score", "Urgency", {"low": "Noise", "high": "Blocker"}),
+                DecisionQuestion("s_seq", "score", "Severity", ["Low", "High"]),
+                DecisionQuestion("n_crit", "noul", "Guided?", {"true_description": "Yes", "false_description": "No"}),
+            ]
+            res = client.decide("Incoming request", qs, use_cache=False)
+            self.assertTrue(res.ok, res.error)
+            self.assertAlmostEqual(res.answers["n1"].probability, 0.977)
+            self.assertEqual(res.answers["c1"].selected, "reply")
+            self.assertAlmostEqual(res.answers["s_map"].score, 0.62)
+            self.assertAlmostEqual(res.answers["s_seq"].score, 0.62)
+            self.assertEqual(res.usage_metadata.get("total_input_tokens"), 120)
+            self.assertEqual(res.usage_metadata.get("total_output_tokens"), 0)
+            self.assertIn(["low: Noise", "high: Blocker"], seen_criteria)
+            self.assertIn(["Low", "High"], seen_criteria)
+
+            # Raw Mapping caller with score dict & score list + noul=0.0 falsy preservation + nested protojson noul
+            raw_res = client.decide(
+                "Raw mapping",
+                {
+                    "sm": {"type": "score", "instructions": "Rate", "criteria": {"0": "Bad", "1": "Good"}},
+                    "sl": {"type": "score", "instructions": "Rate", "criteria": ("Bad", "Good")},
+                },
+                use_cache=False,
+            )
+            self.assertTrue(raw_res.ok, raw_res.error)
+            self.assertIn(["0: Bad", "1: Good"], seen_criteria)
+            self.assertIn(["Bad", "Good"], seen_criteria)
+
+            # Reject bare string criteria (must not split into characters) and blank-only score levels
+            bad_str = client.decide("x", [DecisionQuestion("b", "score", "Rate", "low-high")], use_cache=False)
+            self.assertFalse(bad_str.ok)
+            self.assertEqual(bad_str.source, "error")
+            bad_blank = client.decide("x", [DecisionQuestion("b", "score", "Rate", [" ", ""])], use_cache=False)
+            self.assertFalse(bad_blank.ok)
+            bad_choice = client.decide("x", [DecisionQuestion("b", "choice", "Pick", ["a", "b"])], use_cache=False)
+            self.assertFalse(bad_choice.ok)
+
+            # >1,000 packed score questions must retain list[str] criteria across recursive batches & ignore bool in usage sum
+            seen_criteria.clear()
+            big_qs = [DecisionQuestion(f"s{i}", "score", "Rate", ["Low", "High"]) for i in range(1002)]
+            big_res = client.decide("Batch test", big_qs, use_cache=False)
+            self.assertTrue(big_res.ok, big_res.error)
+            self.assertEqual(len(big_res.answers), 1002)
+            self.assertEqual(len(seen_criteria), 1002)
+            self.assertEqual(big_res.usage_metadata.get("total_input_tokens"), 240)
+            self.assertNotIn("cached", big_res.usage_metadata)
+
+            # Falsy noul=0.0, nested noul object, non-dict usageMetadata not shadowing top-level usage
+            parsed, usage = parse_decision_response(
+                {
+                    "answers": {
+                        "zero": {"type": "noul", "noul": 0.0, "confidence": 1.0},
+                        "nested": {"type": "noul", "noul": {"noul": 0.81}},
+                    },
+                    "usageMetadata": "invalid-non-dict",
+                    "usage": {"total_tokens": 99},
+                },
+                {"zero": "noul", "nested": "noul"},
+            )
+            self.assertEqual(parsed["zero"].probability, 0.0)
+            self.assertAlmostEqual(parsed["nested"].probability, 0.81)
+            self.assertEqual(usage, {"total_tokens": 99})
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

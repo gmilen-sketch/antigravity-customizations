@@ -402,6 +402,77 @@ class TestV160CeSyncUpgrades(unittest.TestCase):
             self.assertFalse(audit_visual_cognitive_load_c15c([{"tool_calls": [{"name": "render_bar_chart"}]}], '<agent-embed src="file:///x.html"></agent-embed>')["passed"])
             self.assertTrue(audit_visual_cognitive_load_c15c([], '```html\n<agent-embed src="file:///x.html" height="300"></agent-embed>\n```')["passed"])
 
+    def test_48b_issue8_surfacing_plain_text_and_checkpoint_compaction(self):
+        """Regression for Issue #8: no raw <agent-embed>/<details> in PreInvocation; CHECKPOINT, cache_read_tokens & literal mentions."""
+        from autonomy_engine.adaptive_surfacing_engine import format_pre_invocation_surfacing_lines
+
+        with tempfile.TemporaryDirectory() as tmp:
+            block = format_pre_invocation_surfacing_lines("Design a multi-region architecture topology", home_dir=tmp)
+            self.assertNotIn("<agent-embed>", block)
+            self.assertNotIn("<details>", block)
+            self.assertIn("agent-embed widget", block)
+            self.assertIn("collapsible details chapters", block)
+
+            tf = os.path.join(tmp, "checkpoint_tr.jsonl")
+            # 1. Pre-compaction: cache_read_tokens summed with input_tokens, cache_read-only line parsed,
+            #    literal <CONTEXT_SUMMARY> in typed steps ignored, ERROR/RUNNING checkpoints ignored, bools/negatives ignored.
+            pathlib.Path(tf).write_text(
+                "\n".join([
+                    json.dumps({"type": "PLANNER_RESPONSE", "input_tokens": 3201, "cache_read_tokens": 509776}),
+                    json.dumps({"type": "PLANNER_RESPONSE", "cache_read_tokens": 1000, "input_tokens": -500}),
+                    json.dumps({"type": "PLANNER_RESPONSE", "input_tokens": True, "cache_read_tokens": True, "promptTokenCount": True}),
+                    json.dumps({"type": "GENERIC", "content": "Literal <CONTEXT_SUMMARY> in file read"}),
+                    json.dumps({"type": "TOOL_RESPONSE", "content": "<CONTEXT_SUMMARY>"}),
+                    json.dumps({"type": "TOOL_RESULT", "content": "<CONTEXT_SUMMARY>"}),
+                    json.dumps({"type": "PLANNER_RESPONSE", "content": "Discussing <CONTEXT_SUMMARY>"}),
+                    json.dumps({"type": "USER_INPUT", "content": "Fix <CONTEXT_SUMMARY> bug"}),
+                    json.dumps({"type": "SYSTEM_MESSAGE", "content": "Rule mentioning <CONTEXT_SUMMARY>"}),
+                    json.dumps({"type": "CHECKPOINT", "status": "ERROR", "input_tokens": 900000, "output_tokens": 200}),
+                    json.dumps({"type": "CHECKPOINT", "status": "RUNNING", "output_tokens": 100}),
+                    "not valid json <CONTEXT_SUMMARY>",
+                ]) + "\n",
+                encoding="utf-8",
+            )
+            pre = assess_t5e_context_pressure(transcript_path=tf, model_name="gemini-4-neon")
+            self.assertEqual(pre["effective_tokens"], 512977)
+            self.assertEqual(pre["compactions_count"], 0)
+            self.assertEqual(pre["level"], "handoff_required")
+
+            # 2. Trailing DONE CHECKPOINT resets eff_tokens to output_tokens (pre-compaction input_tokens does not overwrite)
+            with open(tf, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "CHECKPOINT", "status": "DONE", "input_tokens": 511292, "cache_read_tokens": 2242, "output_tokens": 4806}) + "\n")
+            post_cp = assess_t5e_context_pressure(transcript_path=tf, model_name="gemini-4-neon")
+            self.assertEqual(post_cp["effective_tokens"], 4806)
+            self.assertEqual(post_cp["compactions_count"], 1)
+            self.assertEqual(post_cp["level"], "ok")
+
+            # 3. Trailing CORTEX_STEP_TYPE_CHECKPOINT with bool/missing output_tokens resets to 0
+            with open(tf, "a", encoding="utf-8") as fh:
+                fh.write(json.dumps({"type": "CORTEX_STEP_TYPE_CHECKPOINT", "status": "CORTEX_STEP_STATUS_DONE", "output_tokens": True}) + "\n")
+            post_cp2 = assess_t5e_context_pressure(transcript_path=tf, model_name="gemini-4-neon")
+            self.assertEqual(post_cp2["effective_tokens"], 0)
+            self.assertEqual(post_cp2["compactions_count"], 2)
+
+            # 4. IMP-02 ignores typed literal mentions + ERROR/RUNNING checkpoints, blocks on 3 completed CHECKPOINTs
+            false_entries = [
+                {"type": t, "content": "<CONTEXT_SUMMARY>"}
+                for t in ("GENERIC", "TOOL_RESPONSE", "TOOL_RESULT", "PLANNER_RESPONSE", "USER_INPUT", "SYSTEM_MESSAGE", "EPHEMERAL_MESSAGE")
+            ] + [
+                {"type": "CHECKPOINT", "status": "ERROR"},
+                {"type": "CHECKPOINT", "status": "RUNNING"},
+                {"type": "CHECKPOINT", "status": "DONE"},
+                {"type": "CHECKPOINT", "status": "DONE"},
+            ]
+            self.assertIsNone(check_compaction_handoff_gate("edit_file", {}, false_entries))
+            real_entries = [
+                {"type": "CHECKPOINT", "status": "DONE"},
+                {"type": "CORTEX_STEP_TYPE_CHECKPOINT", "status": "CORTEX_STEP_STATUS_DONE"},
+                {"type": "CONTEXT_COMPACTION"},
+            ]
+            denied = check_compaction_handoff_gate("edit_file", {}, real_entries)
+            self.assertIsNotNone(denied)
+            self.assertEqual(denied["decision"], "deny")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

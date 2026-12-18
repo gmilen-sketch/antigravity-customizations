@@ -1,5 +1,18 @@
 # Changelog
 
+## [Unreleased]
+
+### Fixed
+- **Public Decisions API Wire Format (`src/autonomy_engine/public_decision_client.py`, Issue #7)**:
+  - Added `"noul"` first in `_parse_single_answer()` (including nested dict fallback and falsy `0.0` preservation) so live `/v1beta/decisions` binary probabilities populate across all `noul` callers (Surfaces 1-3, Surface 5, `proactive_editorial_gate.py`, and `proactive_session_auditor.py`).
+  - Added shared `_serialize_criteria()` used by both `DecisionQuestion.to_wire_dict()` and `_normalize_questions()` (including recursive `>1,000`-question batches) so `score` `criteria` serialize as a JSON array of non-empty strings while keeping `choice`/`noul` as objects and rejecting bare `str`/`bytes` or blank-only levels.
+  - Added top-level `"usage"` fallback (first non-empty dict across `usageMetadata`, `usage_metadata`, `usage`) and `bool` exclusion when summing batched usage counters.
+  - Updated `run_self_test()` to enforce list `criteria` for `score` and emit `"noul"`/`"usage"` wire keys, and added a `score` check to `run_live_probe()`.
+- **PreInvocation Surfacing & `#T5e` / `IMP-02` Compaction Tracking (`src/autonomy_engine/adaptive_surfacing_engine.py`, `src/hooks/context_handoff_and_jit.py`, Issue #8)**:
+  - Replaced literal `<agent-embed>` and `<details>` tags in `format_pre_invocation_surfacing_lines()` with plain text (`agent-embed widget`, `collapsible details chapters`) and asserted their absence in `run_self_test()`.
+  - Added shared `_is_compaction_step()` recognizing completed `CHECKPOINT` / `CORTEX_STEP_TYPE_CHECKPOINT` / `CONTEXT_COMPACTION` / `CONTEXT_SUMMARY` entries (`DONE`/`COMPLETED` or omitted status; excluding `ERROR`/`RUNNING`), returning `False` for typed non-compaction entries (`GENERIC`, `TOOL_RESPONSE`, `TOOL_RESULT`, `PLANNER_RESPONSE`, `USER_INPUT`, `SYSTEM_MESSAGE`, `EPHEMERAL_MESSAGE`), and keeping `<CONTEXT_SUMMARY>` substring fallback strictly for untyped legacy entries.
+  - Updated `assess_t5e_context_pressure()` to reset `eff_tokens` to positive `output_tokens` (else `0`) on completed compactions, skip pre-compaction input tokens and non-completed checkpoints, parse `cache_read_tokens`-only lines, sum non-negative `input_tokens + cache_read_tokens`, and exclude booleans.
+
 ## [1.8.0] - 2026-12-15
 
 ### Added

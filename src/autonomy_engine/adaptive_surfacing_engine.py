@@ -192,7 +192,7 @@ def format_pre_invocation_surfacing_lines(
     layout = (
         "plain markdown only (user visual opt-out active)"
         if opt_out
-        else "One-Screen Storybook (Hook -> <=1 zero-scroll <=380px <agent-embed> -> 2-4 <details> chapters -> <=80w TL;DR)"
+        else "One-Screen Storybook (Hook -> <=1 zero-scroll <=380px agent-embed widget -> 2-4 collapsible details chapters -> <=80w TL;DR)"
     )
     return (
         f'<adaptive_surfacing_profile task_class="{cls_name}" visual_propensity="{v_score}">\n'
@@ -217,6 +217,10 @@ def run_self_test() -> Dict[str, Any]:
         and prof["task_classes"]["data_audit"]["explicit_visual_opt_out"] is True
         and len(prof["pending_proposals"]) >= 1
         and 'task_class="architecture_design"' in block
+        and "<agent-embed>" not in block
+        and "<details>" not in block
+        and "agent-embed widget" in block
+        and "collapsible details chapters" in block
     )
     return {"verdict": "PASS" if ok else "FAIL", "task_class": cls, "proposals": len(prof["pending_proposals"])}
 

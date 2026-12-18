@@ -67,6 +67,32 @@ NATIVE_COMPACTION_DEFAULT_TOKENS = 512_000
 MAX_ADVERSARIAL_WAVES = 3
 MAX_COMPACTIONS_BEFORE_HANDOFF = 3
 JIT_RELAY_TTL_SECONDS = 300.0
+_COMPACTION_STEP_TYPES = frozenset({
+    "CHECKPOINT",
+    "CORTEX_STEP_TYPE_CHECKPOINT",
+    "CONTEXT_COMPACTION",
+    "CONTEXT_SUMMARY",
+})
+_COMPLETED_STEP_STATUSES = frozenset({
+    "",
+    "DONE",
+    "CORTEX_STEP_STATUS_DONE",
+    "COMPLETED",
+})
+_TOKEN_OR_COMPACTION_LINE_HINTS = (
+    "effectiveTokens",
+    "totalTokens",
+    "promptTokenCount",
+    "usageMetadata",
+    "input_tokens",
+    "cache_read_tokens",
+    "output_tokens",
+    "CHECKPOINT",
+    "CONTEXT_COMPACTION",
+    "CONTEXT_SUMMARY",
+    "usage",
+    "metadata",
+)
 
 _WRITE_CALL_NAMES = frozenset({
     "write", "writelines", "write_text", "write_bytes", "touch", "unlink", "rmdir", "rmtree", "mkdir", "makedirs",
@@ -123,12 +149,36 @@ def resolve_model_compaction_profile(model_name: str = "") -> Dict[str, Any]:
     }
 
 
+def _positive_int(val: Any) -> int:
+    """Returns positive integer strictly excluding booleans, else 0."""
+    if isinstance(val, int) and not isinstance(val, bool) and val > 0:
+        return val
+    return 0
+
+
+def _is_compaction_step(entry: Any) -> bool:
+    """Returns True only for completed compaction steps or untyped legacy `<CONTEXT_SUMMARY>` entries."""
+    if not isinstance(entry, dict):
+        return False
+    raw_type = str(entry.get("type") or "").strip().upper()
+    if raw_type:
+        if raw_type not in _COMPACTION_STEP_TYPES:
+            return False
+        status = str(entry.get("status") or "").strip().upper()
+        return status in _COMPLETED_STEP_STATUSES
+    content = entry.get("content")
+    return isinstance(content, str) and "<CONTEXT_SUMMARY>" in content
+
+
 def _extract_nested_token_count(obj: Dict[str, Any]) -> int:
     best = 0
-    for k in ("effectiveTokens", "totalTokens", "promptTokenCount", "input_tokens"):
-        val = obj.get(k)
-        if isinstance(val, int) and val > best:
+    for k in ("effectiveTokens", "totalTokens", "promptTokenCount"):
+        val = _positive_int(obj.get(k))
+        if val > best:
             best = val
+    inp_total = _positive_int(obj.get("input_tokens")) + _positive_int(obj.get("cache_read_tokens"))
+    if inp_total > best:
+        best = inp_total
     for container_k in ("usageMetadata", "usage", "metadata"):
         sub = obj.get(container_k)
         if isinstance(sub, dict):
@@ -152,18 +202,23 @@ def assess_t5e_context_pressure(
         try:
             with open(transcript_path, "r", encoding="utf-8", errors="ignore") as fh:
                 for line in fh:
-                    if "<CONTEXT_SUMMARY>" in line or '"CONTEXT_COMPACTION"' in line:
+                    if not any(k in line for k in _TOKEN_OR_COMPACTION_LINE_HINTS):
+                        continue
+                    try:
+                        obj = json.loads(line)
+                    except ValueError:
+                        continue
+                    if not isinstance(obj, dict):
+                        continue
+                    if _is_compaction_step(obj):
                         compactions += 1
-                        eff_tokens = 0
-                    if any(k in line for k in ("effectiveTokens", "totalTokens", "promptTokenCount", "usageMetadata", "input_tokens")):
-                        try:
-                            obj = json.loads(line)
-                            if isinstance(obj, dict):
-                                val = _extract_nested_token_count(obj)
-                                if val > eff_tokens:
-                                    eff_tokens = val
-                        except ValueError:
-                            continue
+                        eff_tokens = _positive_int(obj.get("output_tokens"))
+                        continue
+                    if str(obj.get("type") or "").strip().upper() in _COMPACTION_STEP_TYPES:
+                        continue
+                    val = _extract_nested_token_count(obj)
+                    if val > eff_tokens:
+                        eff_tokens = val
         except OSError:
             eff_tokens = eff_tokens
 
@@ -203,8 +258,7 @@ def check_compaction_handoff_gate(
     for entry in turn_entries or []:
         if not isinstance(entry, dict):
             continue
-        content = str(entry.get("content") or "")
-        if "<CONTEXT_SUMMARY>" in content or entry.get("type") == "CONTEXT_COMPACTION":
+        if _is_compaction_step(entry):
             compactions_since_handoff += 1
         for tc in entry.get("tool_calls") or []:
             if isinstance(tc, dict) and tc.get("name") == "invoke_subagent":
@@ -644,9 +698,46 @@ def run_self_test() -> Dict[str, Any]:
     record_posttool_jit_signal(cid, "run_command", "error: unrecognized arguments: --bogus")
     relay = consume_posttool_jit_relay(cid)
     relay_second = consume_posttool_jit_relay(cid)
+    with tempfile.NamedTemporaryFile("w", suffix=".jsonl", delete=False, encoding="utf-8") as tfh:
+        tf_path = tfh.name
+        tfh.write(json.dumps({"type": "PLANNER_RESPONSE", "input_tokens": 3000, "cache_read_tokens": 500000}) + "\n")
+        tfh.write(json.dumps({"type": "TOOL_RESPONSE", "content": "<CONTEXT_SUMMARY>"} ) + "\n")
+        tfh.write(json.dumps({"type": "CHECKPOINT", "status": "ERROR", "input_tokens": 900000, "output_tokens": 100}) + "\n")
+        tfh.write(json.dumps({"type": "CHECKPOINT", "status": "RUNNING", "output_tokens": 50}) + "\n")
+        tfh.write(json.dumps({"type": "PLANNER_RESPONSE", "input_tokens": True, "cache_read_tokens": True, "promptTokenCount": True}) + "\n")
+    try:
+        t5e_pre = assess_t5e_context_pressure(transcript_path=tf_path, model_name="gemini-4-neon")
+        with open(tf_path, "a", encoding="utf-8") as tfh:
+            tfh.write(json.dumps({"type": "CHECKPOINT", "status": "DONE", "input_tokens": 505000, "cache_read_tokens": 5000, "output_tokens": 4800}) + "\n")
+            tfh.write(json.dumps({"type": "CORTEX_STEP_TYPE_CHECKPOINT", "status": "CORTEX_STEP_STATUS_DONE", "output_tokens": True}) + "\n")
+        t5e_post = assess_t5e_context_pressure(transcript_path=tf_path, model_name="gemini-4-neon")
+    finally:
+        try:
+            os.unlink(tf_path)
+        except OSError:
+            pass
+    imp02_false = check_compaction_handoff_gate(
+        "edit_file",
+        {},
+        [
+            {"type": "GENERIC", "content": "<CONTEXT_SUMMARY>"},
+            {"type": "TOOL_RESPONSE", "content": "<CONTEXT_SUMMARY>"},
+            {"type": "TOOL_RESULT", "content": "<CONTEXT_SUMMARY>"},
+            {"type": "PLANNER_RESPONSE", "content": "<CONTEXT_SUMMARY>"},
+            {"type": "USER_INPUT", "content": "<CONTEXT_SUMMARY>"},
+            {"type": "SYSTEM_MESSAGE", "content": "<CONTEXT_SUMMARY>"},
+            {"type": "CHECKPOINT", "status": "ERROR"},
+            {"type": "CHECKPOINT", "status": "DONE"},
+        ],
+    )
     ok = (
         t5e["level"] == "handoff_required"
         and imp02 is not None and imp02["decision"] == "deny"
+        and imp02_false is None
+        and t5e_pre["effective_tokens"] == 503000
+        and t5e_pre["compactions_count"] == 0
+        and t5e_post["effective_tokens"] == 0
+        and t5e_post["compactions_count"] == 2
         and imp01 is not None and imp01["decision"] == "deny"
         and ast_ro is True and ast_wr is False
         and "ERR_CLI_UNRECOGNIZED_FLAG" in relay

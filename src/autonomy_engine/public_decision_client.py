@@ -80,6 +80,47 @@ _CLIENT_CACHE: Dict[Tuple[str, ...], "PublicDecisionClient"] = {}
 _CLIENT_LOCK = threading.Lock()
 
 
+def _serialize_criteria(
+    qtype: str,
+    criteria: Optional[Union[Mapping[str, Any], Sequence[Any]]],
+) -> Optional[Union[Dict[str, str], List[str]]]:
+    """Serializes question criteria to match `/v1beta/decisions` wire format."""
+    if criteria is None:
+        return None
+    if isinstance(criteria, (str, bytes, bytearray)):
+        if not criteria:
+            return None
+        raise ValueError(f"{qtype!r} question criteria must not be a bare string or bytes")
+    if qtype == "score":
+        levels: List[str] = []
+        if isinstance(criteria, Mapping):
+            if not criteria:
+                return None
+            for k, v in criteria.items():
+                ks = str(k).strip()
+                vs = str(v).strip()
+                entry = f"{ks}: {vs}" if (ks and vs) else (ks or vs)
+                if entry:
+                    levels.append(entry)
+        elif isinstance(criteria, Sequence):
+            if not criteria:
+                return None
+            for item in criteria:
+                s = str(item).strip()
+                if s:
+                    levels.append(s)
+        else:
+            raise ValueError("Score question criteria must be a mapping or sequence of strings")
+        if not levels:
+            raise ValueError("Score question criteria level descriptions must not be empty")
+        return levels
+    if isinstance(criteria, Mapping):
+        if not criteria:
+            return None
+        return {str(k): str(v) for k, v in criteria.items()}
+    raise ValueError(f"{qtype!r} question criteria must be a mapping of option names to strings")
+
+
 @dataclass(frozen=True)
 class DecisionQuestion:
     """Typed single question item packed inside a `/v1beta/decisions` request."""
@@ -87,7 +128,7 @@ class DecisionQuestion:
     qid: str
     qtype: str
     instructions: str
-    criteria: Optional[Dict[str, str]] = None
+    criteria: Optional[Union[Mapping[str, str], Sequence[str]]] = None
 
     def to_wire_dict(self) -> Dict[str, Any]:
         qtype = str(self.qtype or "noul").strip().lower()
@@ -97,8 +138,9 @@ class DecisionQuestion:
             "type": qtype,
             "instructions": str(self.instructions or "").strip(),
         }
-        if self.criteria:
-            wire["criteria"] = {str(k): str(v) for k, v in self.criteria.items()}
+        wire_criteria = _serialize_criteria(qtype, self.criteria)
+        if wire_criteria is not None:
+            wire["criteria"] = wire_criteria
         return wire
 
 
@@ -224,9 +266,12 @@ def _parse_single_answer(qid: str, expected_type: str, payload: Any) -> Decision
                 break
 
     prob: Optional[float] = None
-    for pkey in ("probability", "true_probability", "trueProbability", "yes_probability", "yesProbability"):
+    for pkey in ("noul", "probability", "true_probability", "trueProbability", "yes_probability", "yesProbability"):
         if pkey in payload:
-            prob = _safe_float(payload.get(pkey))
+            raw_pv = payload.get(pkey)
+            if pkey == "noul" and isinstance(raw_pv, dict):
+                raw_pv = raw_pv.get("noul")
+            prob = _safe_float(raw_pv)
             if prob is not None:
                 break
 
@@ -302,8 +347,13 @@ def parse_decision_response(
         if qid not in parsed:
             parsed[qid] = _parse_single_answer(qid, "noul", raw_ans)
 
-    usage = raw_body.get("usageMetadata") or raw_body.get("usage_metadata") or {}
-    return parsed, (usage if isinstance(usage, dict) else {})
+    usage: Dict[str, Any] = {}
+    for ukey in ("usageMetadata", "usage_metadata", "usage"):
+        ucand = raw_body.get(ukey)
+        if isinstance(ucand, dict) and ucand:
+            usage = ucand
+            break
+    return parsed, usage
 
 
 class PublicDecisionClient:
@@ -590,8 +640,9 @@ class PublicDecisionClient:
                     if qtype not in VALID_QUESTION_TYPES:
                         raise ValueError(f"Unsupported decision question type: {qtype!r}")
                     w = {"type": qtype, "instructions": str(qdef.get("instructions") or "").strip()}
-                    if qdef.get("criteria") and isinstance(qdef.get("criteria"), Mapping):
-                        w["criteria"] = {str(k): str(v) for k, v in qdef["criteria"].items()}
+                    wire_criteria = _serialize_criteria(qtype, qdef.get("criteria"))
+                    if wire_criteria is not None:
+                        w["criteria"] = wire_criteria
                 else:
                     raise ValueError(f"Invalid question definition for {key!r}")
                 wire[key] = w
@@ -644,7 +695,7 @@ class PublicDecisionClient:
                 merged_answers.update(sub.answers)
                 all_cache = all_cache and sub.cache_hit
                 for uk, uv in sub.usage_metadata.items():
-                    if isinstance(uv, int):
+                    if isinstance(uv, int) and not isinstance(uv, bool):
                         merged_usage[uk] = int(merged_usage.get(uk, 0)) + uv
             return DecisionResult(
                 ok=True,
@@ -799,15 +850,23 @@ def run_self_test() -> Dict[str, Any]:
                 for qid, qdef in (req_json.get("questions") or {}).items():
                     qt = qdef.get("type", "noul")
                     if qt == "noul":
-                        answers[qid] = {"type": "noul", "probability": 0.94, "confidence": 0.98}
+                        answers[qid] = {"type": "noul", "noul": 0.94, "confidence": 0.98}
                     elif qt == "choice":
                         opts = list((qdef.get("criteria") or {"other": ""}).keys())
-                        answers[qid] = {"type": "choice", "top_option": opts[0], "confidence": 0.92}
+                        answers[qid] = {"type": "choice", "choice": opts[0], "confidence": 0.92}
                     else:
-                        answers[qid] = {"type": "score", "expected_score": 0.85, "confidence": 0.91}
+                        if "criteria" in qdef and not isinstance(qdef["criteria"], list):
+                            err_body = json.dumps({"error": "score criteria must be a list of strings"}).encode("utf-8")
+                            self.send_response(400)
+                            self.send_header("Content-Type", "application/json")
+                            self.send_header("Content-Length", str(len(err_body)))
+                            self.end_headers()
+                            self.wfile.write(err_body)
+                            return
+                        answers[qid] = {"type": "score", "score": 0.85, "confidence": 0.91}
                 body = json.dumps({
                     "answers": answers,
-                    "usageMetadata": {"promptTokenCount": 42, "candidatesTokenCount": 0, "totalTokenCount": 42},
+                    "usage": {"total_input_tokens": 42, "total_output_tokens": 0, "total_tokens": 42},
                 }).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "application/json")
@@ -855,6 +914,7 @@ def run_self_test() -> Dict[str, Any]:
                 DecisionQuestion("q_noul", "noul", "Relevant?"),
                 DecisionQuestion("q_choice", "choice", "Pick skill", {"diagram-renderer": "diagrams", "other": "none"}),
                 DecisionQuestion("q_score", "score", "Quality", {"low": "poor", "high": "excellent"}),
+                DecisionQuestion("q_score_seq", "score", "Clarity", ["unclear", "clear"]),
             ]
             r1 = client.decide("Build an architecture diagram", qs)
             r2 = client.decide("Build an architecture diagram", qs)
@@ -873,6 +933,8 @@ def run_self_test() -> Dict[str, Any]:
                 and r1.answers["q_noul"].probability == 0.94
                 and r1.answers["q_choice"].selected == "diagram-renderer"
                 and r1.answers["q_score"].score == 0.85
+                and r1.answers["q_score_seq"].score == 0.85
+                and r1.usage_metadata.get("total_tokens") == 42
                 and r2.ok
                 and r2.cache_hit
                 and calls["decisions"] == 3  # r1, r_fb primary 503, r_err primary 503 (r2 cached, r_open breaker)
@@ -913,6 +975,12 @@ def run_live_probe() -> Dict[str, Any]:
                 "Which skill matches best?",
                 {"diagram-renderer": "Architecture and Mermaid diagrams", "other": "None of the above"},
             ),
+            DecisionQuestion(
+                "diagram_urgency",
+                "score",
+                "Rate how clearly the request calls for a diagram.",
+                ["No diagram requested", "Explicit diagram request"],
+            ),
         ],
         use_cache=False,
     )
@@ -923,7 +991,7 @@ def run_live_probe() -> Dict[str, Any]:
         "latency_ms": res.latency_ms,
         "usage": res.usage_metadata,
         "answers": {
-            k: {"probability": v.probability, "selected": v.selected, "confidence": v.confidence}
+            k: {"probability": v.probability, "selected": v.selected, "score": v.score, "confidence": v.confidence}
             for k, v in res.answers.items()
         },
         "error": res.error,
