@@ -1,4 +1,4 @@
-# Architecture — Antigravity Customizations Suite (v1.8.0)
+# Architecture — Antigravity Customizations Suite (v1.8.1)
 
 ## 1. Design Philosophy: Pure Customizations, Zero Server Infrastructure
 
@@ -28,7 +28,7 @@ All five semantic decision surfaces use [public_decision_client.py](src/autonomy
 4. **Surface 4 (`PreInvocation` JIT Relay)**: Coalesced CLI error-recovery priority scoring (`context_handoff_and_jit.py`).
 5. **Surface 5 (`PostToolUse`)**: Hybrid Anchor-Pinned + Lossless-Spool output reducer (`posttool_output_reducer.py`) pinning Head/Tail/Error/Traceback/diff/exit anchors, packing `<=48` middle chunks into 1 call, spooling `100%` raw output to `<cache_dir>/posttool_spool/`, and strictly excluding file read/edit tools and Goldfish/Judge/Critic verification subagents.
 
-## 4. Opt-In Proactive Inbox Plugin (`plugins/agy-proactive/`, `v1.8.0`)
+## 4. Opt-In Proactive Inbox Plugin (`plugins/agy-proactive/`, `v1.8.1`)
 
 Shipped as a self-contained opt-in modular pack (`disabled: true` by default in [plugins/agy-proactive/plugin.json](plugins/agy-proactive/plugin.json)) with zero repository scanning and an opt-in Gmail connector (`gmailConnectorEnabled: false` by default):
 

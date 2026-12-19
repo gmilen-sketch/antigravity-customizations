@@ -90,7 +90,7 @@ def build_ceteris_paribus_arm_configs(
     calibrated_timeout_cap_s: int = 1200,
 ) -> Dict[str, Dict[str, Any]]:
     """
-    Constructs isolated Arm A (Vanilla) and Arm B (Customized v1.8.0) daemon environments
+    Constructs isolated Arm A (Vanilla) and Arm B (Customized v1.8.1) daemon environments
     with identical model checkpoint, temperature=0.0, calibrated timeout cap, and
     failed-run transcript retention.
     """
@@ -365,7 +365,7 @@ def run_self_test() -> Dict[str, Any]:
     )
     return {
         "verdict": "PASS" if passed else "FAIL",
-        "version": "1.8.0",
+        "version": "1.8.1",
         "gate_g15_control_check": ctrl,
         "empty_kg_skeleton_default_verified": empty_kg_skeleton_verified,
         "ceteris_paribus_verified": ceteris_paribus_verified,

@@ -1,4 +1,4 @@
-# Enterprise Agentic Autonomy & Customizations Contract (v1.8.0)
+# Enterprise Agentic Autonomy & Customizations Contract (v1.8.1)
 
 This repository provides a 100% standalone, harness-agnostic customization suite for:
 - **Antigravity CLI (`agy` v1.5.21+)** & **Antigravity 2.38+ IDE / Web** (`plugin.json`, `.antigravity-plugin/plugin.json`, `hooks.json`, `mcp_config.json`)
@@ -7,7 +7,7 @@ This repository provides a 100% standalone, harness-agnostic customization suite
 
 ---
 
-# Enterprise Agentic Execution & Autonomy Rules (v1.8.0 Clean-Room Edition)
+# Enterprise Agentic Execution & Autonomy Rules (v1.8.1 Clean-Room Edition)
 
 ## 1. Epistemic Grounding, Bitemporal Knowledge Graph SSOT & Runtime Guardrails
 - **Knowledge Graph Single Source of Truth (SSOT)**: Query `~/.gemini/antigravity/knowledge_graph.json` (portable serving cache via `src/utils/runtime_paths.py`, symlink-safe `flock` + `RLock`) and Open Knowledge Format (`kb/`) dossiers first; verified graph facts strictly supersede base LLM assumptions (`GCS = 1.000`, `0%` guesses).
@@ -25,7 +25,7 @@ This repository provides a 100% standalone, harness-agnostic customization suite
 
 ---
 
-# The NO-BULLSHIT Communication Protocol (v1.8.0 Clean-Room Edition)
+# The NO-BULLSHIT Communication Protocol (v1.8.1 Clean-Room Edition)
 
 ## 1. Blunt, Direct, Zero-Fluff Output
 - **Zero filler**: Omit conversational pleasantries, apologies, hedging, spin, contrastive binaries ("not X, but Y"), em-dashes, and intermediate thought leaks. State facts, telemetry, fixes, or blockers directly.

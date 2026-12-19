@@ -1,8 +1,8 @@
-# Antigravity Customizations Suite (v1.8.0)
+# Antigravity Customizations Suite (v1.8.1)
 
-**Release:** `v1.8.0` · **Tests:** `62/62 Passing` · **Scope:** `7 Primitives + 5 Modular Packs` · **License:** [MIT](LICENSE)
+**Release:** `v1.8.1` · **Tests:** `73/73 Passing` · **Scope:** `7 Primitives + 5 Modular Packs` · **License:** [MIT](LICENSE)
 
-**Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [What's New in v1.8.0](#-whats-new-in-v180) · [Opt-In Decision Gates](#-opt-in-gemini-decision-1-gates--posttooluse-reducer) · [All Prompts](DEPLOY_PROMPT.md) · [5 Modular Packs](#-all-in-one-plugin-role-bundle--5-modular-plugin-packs) · [Included Components](#-what-is-included-v180-clean-room-suite) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
+**Quick Links:** [Copy-Paste Prompt](#-option-0-copy-paste-prompt-for-your-agent-harness) · [What's New in v1.8.1](#-whats-new-in-v181) · [Opt-In Decision Gates](#-opt-in-gemini-decision-1-gates--posttooluse-reducer) · [All Prompts](DEPLOY_PROMPT.md) · [5 Modular Packs](#-all-in-one-plugin-role-bundle--5-modular-plugin-packs) · [Included Components](#-what-is-included-v181-clean-room-suite) · [Skills & Subagents](AGENT_DIRECTORY.md) · [Workflows & MCPs](WORKFLOW_DIRECTORY.md) · [Architecture](ARCHITECTURE.md)
 
 * **Complete 7-Primitive Customizations Suite**: Ships [plugin.json](plugin.json) (20 discovery keywords), [20 PD-Q Skills](skills/) (7 Tier-1 in [skills.json](skills.json)), [5 Core Subagents](agents/) with 5/5 scoped `hooks.json` (+ opt-in `proactive-chat`), [6 Governance Rules](rules.json) (`3` `always_on` + `3` `model_decision`), 6-event `ParseHooks` [hooks.json](hooks.json) (`SessionStart`, `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`) with fail-closed [run_hook_safe.sh](src/hooks/run_hook_safe.sh), [10 Eager MCP Servers](mcp_config.json) (+ opt-in `proactive_ctl`), and [3 Sandboxed Sidecars](sidecars.json) (+ opt-in `proactive-engine`).
 * **Core 2.38+ Lifecycle, Opt-In Proactive Inbox, `gemini-decision-1` Gates & `v4.21` Risk-Tiered Gate**: Includes [5 Modular Packs](plugins/) (4 domain packs + opt-in [agy-proactive](plugins/agy-proactive/)), strictly opt-in public `/v1beta/decisions` semantic gates ([public_decision_client.py](src/autonomy_engine/public_decision_client.py)) and Surface-5 Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` output reduction ([posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py)), `SessionStart` [lazy_plugin_bootstrap.py](src/hooks/lazy_plugin_bootstrap.py), `PostToolUse` [post_edit_sanity_guard.py](src/hooks/post_edit_sanity_guard.py), `v4.19-v4.21` diff-aware risk calibration ([v421_calibration.py](src/hooks/stop_gate_lib/v421_calibration.py)), `IML-V2` memory governance, `#T5e` context handoff & `IMP-01`/`IMP-02`/`IMP-07` guards ([context_handoff_and_jit.py](src/hooks/context_handoff_and_jit.py)), the 28-task [Paired A/B Benchmark Runner](scripts/run_ab_benchmark.py), `--profile full|core` install profiles, and non-destructive legacy backup/merge (`--backup-existing`, `--merge-legacy`).
@@ -10,7 +10,12 @@
 
 ---
 
-## ✨ What's New in `v1.8.0`
+## ✨ What's New in `v1.8.1`
+
+* **Open Knowledge Format (OKF) v0.3 Conformance**: Upgraded Knowledge Graph compiler, validator (`--strict-v03`, `--allow-home-paths`), PreInvocation trust-tier scoring, fail-closed `stale_after` freshness, `realpath` bundle containment, `Attested Computation`, and `SUPERSEDED_BY` edges (`kb/index.md`, `kb/log.md`, `resources/knowledge_graph.seed.json`).
+* **Live `/v1beta/decisions` Wire Alignment & Compaction Hardening**: Aligned `public_decision_client.py` with live `"noul"`/array-`criteria`/`"usage"` responses, hardened `#T5e` checkpoint & `cache_read_tokens` accounting in `context_handoff_and_jit.py`, stripped literal HTML tags from `adaptive_surfacing_engine.py`, synced `utils` & legacy overlays in `scripts/install.sh`, and fixed the `autonomy-dashboard` fallback pack count (`4 -> 5`).
+
+### Included from `v1.8.0`
 
 * **Opt-In Proactive Inbox Plugin (`plugins/agy-proactive/`, `disabled: true` by Default)**: Ships a self-contained opt-in plugin monitoring internal Antigravity coding sessions for incomplete work (`kind: "incomplete_task"`) alongside an opt-in action-only Gmail connector (`gmailConnectorEnabled: false` by default, zero repository scanning, zero Gmail network calls until enabled).
 * **Observational Session Completeness Auditor (`Stop`)**: Added [proactive_session_auditor.py](src/hooks/proactive_session_auditor.py) wired through `run_hook_safe.sh stop_open` (strictly non-blocking `{"decision": "allow"}`) to flag unresolved failing commands, unverified code edits, unresolved stub markers in edited files, and deferred-work caveats, auto-retiring items once a subsequent turn finishes cleanly.

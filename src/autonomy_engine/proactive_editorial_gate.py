@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Sessions + Opt-In Action-Only Gmail Proactive Editorial Gate (`proactive_editorial_gate.py` v1.8.0).
+"""Sessions + Opt-In Action-Only Gmail Proactive Editorial Gate (`proactive_editorial_gate.py` v1.8.1).
 
 Role:
   Clean-Room Proactive Signal Correlator, Presence Gate, Action-Only Gmail Classifier

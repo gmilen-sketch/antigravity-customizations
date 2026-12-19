@@ -436,7 +436,7 @@ async function handleJsonRpc(msg) {
       result: {
         protocolVersion: params.protocolVersion || "2024-11-05",
         capabilities: { tools: { listChanged: false } },
-        serverInfo: { name: "google-workspace-mcp", version: "1.8.0" },
+        serverInfo: { name: "google-workspace-mcp", version: "1.8.1" },
       },
     };
   }
@@ -499,7 +499,7 @@ if (require.main === module) {
       const { StdioServerTransport } = require("@modelcontextprotocol/sdk/server/stdio.js");
       const { CallToolRequestSchema, ListToolsRequestSchema } = require("@modelcontextprotocol/sdk/types.js");
       const server = new Server(
-        { name: "google-workspace-mcp", version: "1.8.0" },
+        { name: "google-workspace-mcp", version: "1.8.1" },
         { capabilities: { tools: {} } }
       );
       server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: TOOL_SPECS }));

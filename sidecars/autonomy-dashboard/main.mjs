@@ -23,7 +23,7 @@ function countKbDossiers(dir) {
 
 function computeStatusPayload() {
   const verFile = path.join(repoRoot, 'VERSION');
-  const version = fs.existsSync(verFile) ? fs.readFileSync(verFile, 'utf8').trim() : '1.8.0';
+  const version = fs.existsSync(verFile) ? fs.readFileSync(verFile, 'utf8').trim() : '1.8.1';
   const skillsDir = path.join(repoRoot, 'skills');
   const skillCount = fs.existsSync(skillsDir)
     ? fs.readdirSync(skillsDir, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(skillsDir, d.name, 'SKILL.md'))).length
@@ -31,7 +31,7 @@ function computeStatusPayload() {
   const pluginsDir = path.join(repoRoot, 'plugins');
   const pluginPacks = fs.existsSync(pluginsDir)
     ? fs.readdirSync(pluginsDir, { withFileTypes: true }).filter((d) => d.isDirectory() && fs.existsSync(path.join(pluginsDir, d.name, 'plugin.json'))).length
-    : 4;
+    : 5;
   const kgEntities = countKbDossiers(path.join(repoRoot, 'kb'));
   return {
     status: 'ok',

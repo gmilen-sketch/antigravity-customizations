@@ -1,6 +1,6 @@
 # Changelog
 
-## [Unreleased]
+## [1.8.1] - 2026-12-19
 
 ### Changed
 - **Open Knowledge Format (OKF) v0.3 Conformance (`src/knowledge_graph/okf_knowledge_compiler.py`, `src/knowledge_graph/validate_okf.py`, `src/hooks/kg_pre_invocation_hook.py`, `src/knowledge_graph/init_knowledge_graph.py`, `src/knowledge_graph/kg_serving_cache.py`, `src/knowledge_graph/dreaming_engine.py`, `resources/knowledge_graph.seed.json`, `kb/index.md`, `kb/log.md`, Issue #9)**:
@@ -15,6 +15,7 @@
   - Added non-destructive overlays for pre-existing legacy `~/.gemini/antigravity/{knowledge_graph,hooks,autonomy_engine,mcp_servers,utils}` and `~/.gemini/config/src/` directories so upgraded hosts stay in SHA-256 parity without deleting user-added scripts or bloating fresh installs.
 
 ### Fixed
+- **Autonomy Dashboard Sidecar Fallback (`sidecars/autonomy-dashboard/main.mjs`)**: Updated fallback `plugin_packs` count from `4` to `5` for standalone plugin installations without a root `plugins/` directory.
 - **Public Decisions API Wire Format (`src/autonomy_engine/public_decision_client.py`, Issue #7)**:
   - Added `"noul"` first in `_parse_single_answer()` (including nested dict fallback and falsy `0.0` preservation) so live `/v1beta/decisions` binary probabilities populate across all `noul` callers (Surfaces 1-3, Surface 5, `proactive_editorial_gate.py`, and `proactive_session_auditor.py`).
   - Added shared `_serialize_criteria()` used by both `DecisionQuestion.to_wire_dict()` and `_normalize_questions()` (including recursive `>1,000`-question batches) so `score` `criteria` serialize as a JSON array of non-empty strings while keeping `choice`/`noul` as objects and rejecting bare `str`/`bytes` or blank-only levels.

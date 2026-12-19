@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-Closed Proactive Background Safety Guard (`proactive_guard.py` v1.8.0).
+"""Fail-Closed Proactive Background Safety Guard (`proactive_guard.py` v1.8.1).
 
 Role:
   Clean-Room `PreToolUse` `type: "command"` Safety Hook for Sessions + Gmail Proactive

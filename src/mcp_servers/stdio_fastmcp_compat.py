@@ -94,7 +94,7 @@ class StdioFastMCP:
 
     def __init__(self, name: str = "mcp-server", **kwargs: Any) -> None:
         self.name = name or "mcp-server"
-        self.version = str(kwargs.get("version") or "1.8.0")
+        self.version = str(kwargs.get("version") or "1.8.1")
         self._tools: Dict[str, Dict[str, Any]] = {}
 
     def tool(

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rule 28: Deprecated / Prohibited Model & Lifecycle Residency Detector (v1.8.0).
+"""Rule 28: Deprecated / Prohibited Model & Lifecycle Residency Detector (v1.8.1).
 
 Role:
   PreToolUse Model Catalog & Data-Residency Guard (`src/hooks/rules/deprecated_models.py`).

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proactive Control-Plane MCP Server (`proactive_ctl_mcp.py` v1.8.0).
+"""Proactive Control-Plane MCP Server (`proactive_ctl_mcp.py` v1.8.1).
 
 Role:
   Clean-Room Stdio FastMCP Control Server for Internal Session Completeness +

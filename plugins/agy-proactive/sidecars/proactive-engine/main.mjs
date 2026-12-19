@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Role: Zero-Dependency Node.js Proactive Sidecar Server (`main.mjs` v1.8.0).
+ * Role: Zero-Dependency Node.js Proactive Sidecar Server (`main.mjs` v1.8.1).
  * Purpose: Monitors internal Antigravity (`agy`) session completeness audits
  *   (`${PLUGIN_DATA}/proactive/session_audits.jsonl` + `product.v1.ConversationService`)
  *   and an opt-in action-only Gmail connector (`gmailConnectorEnabled`, default `false`

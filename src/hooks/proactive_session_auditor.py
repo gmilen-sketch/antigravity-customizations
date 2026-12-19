@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Proactive Session Task-Completeness Auditor (`proactive_session_auditor.py` v1.8.0).
+"""Proactive Session Task-Completeness Auditor (`proactive_session_auditor.py` v1.8.1).
 
 Role:
   Clean-Room Observational `Stop` Hook Auditing Internal Antigravity Coding Sessions

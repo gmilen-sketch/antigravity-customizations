@@ -1,4 +1,4 @@
-# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.8.0`)
+# Antigravity Customizations Suite — Script, Hook, Sidecar & MCP Workflow Directory (`v1.8.1`)
 
 ## 1. Lifecycle Hooks, Benchmark Runner & Security Gate (`hooks.json`, `src/hooks/` & `scripts/`)
 | Hook / Script Module | Event / Mode Binding | Purpose |
@@ -57,7 +57,7 @@
 | [posttool_output_reducer.py](src/autonomy_engine/posttool_output_reducer.py) | Surface-5 Hybrid Anchor-Pinned + Lossless-Spool `PostToolUse` reducer (`>=4096` B, `<=48` chunks in 1 call, strict read/edit & Goldfish/Judge/Critic exclusions, `<cache_dir>/posttool_spool/`) |
 | [test_v170_public_decision_gates.py](tests/test_v170_public_decision_gates.py) | Hermetic local `http.server` mock regression suite verifying `public_decision_client.py`, Surfaces 1–5, and `r31`/`v421` security wiring |
 
-## v1.8.0 Opt-In Session Completeness + Action-Only Gmail Proactive Inbox (`plugins/agy-proactive/`)
+## v1.8.1 Opt-In Session Completeness + Action-Only Gmail Proactive Inbox (`plugins/agy-proactive/`)
 
 | Script | Role & Purpose |
 | :--- | :--- |
