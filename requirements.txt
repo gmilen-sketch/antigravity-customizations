@@ -5,4 +5,5 @@ uvicorn>=0.30.0
 fastapi>=0.115.0
 websockets>=13.0
 pydantic>=2.8.0
+PyYAML>=6.0
 rich>=13.0.0

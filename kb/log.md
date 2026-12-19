@@ -1,3 +1,4 @@
-# Open Knowledge Format (`OKF v0.2`) Compilation Log
+# Open Knowledge Format (`OKF v0.3`) Compilation Log
 
-* Empty skeleton initialized (`0` pre-loaded dossiers, `0` pre-loaded Knowledge Graph nodes or edges).
+## 2026-12-19
+* **Initialization**: Upgraded empty OKF bundle skeleton to OKF v0.3 (`0` pre-loaded concept dossiers, `0` pre-loaded Knowledge Graph nodes or edges).

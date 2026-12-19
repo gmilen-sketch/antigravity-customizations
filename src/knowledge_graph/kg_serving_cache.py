@@ -5,7 +5,7 @@ Role:
   Atomic, Symlink-Safe Knowledge Graph Serving Cache Manager (`src/knowledge_graph/kg_serving_cache.py`).
 
 Purpose:
-  Synchronizes the persistent Knowledge Graph JSON and OKF v0.2 (`kb/`) concept dossiers
+  Synchronizes the persistent Knowledge Graph JSON and OKF v0.3 (`kb/`) concept dossiers
   into the portable warm serving cache (`resolve_kg_warm_cache_path()`, falling back from
   `/dev/shm` to `/var/tmp` in constrained containers). Enforces process-reentrant `RLock`
   plus POSIX `fcntl.flock` advisory locking with symlink-preserving atomic `os.replace`
@@ -159,8 +159,8 @@ def hydrate_serving_cache(graph_path: str, cache_path: str = WARM_CACHE_PATH) ->
             entities_map[nid] = n
 
     warm_data = {
-        "version": graph.get("version", "2.0-OKF-v0.2"),
-        "okf_version": "0.2",
+        "version": graph.get("version", "2.0-OKF-v0.3"),
+        "okf_version": str(graph.get("okf_version") or "0.3"),
         "updated_at": time.time(),
         "warmed_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "nodes_count": len(servable_nodes),

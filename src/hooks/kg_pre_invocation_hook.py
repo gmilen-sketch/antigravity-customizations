@@ -2,7 +2,7 @@
 """Production PreInvocation Hook for Antigravity Customizations (v1.5.0 / v3.9.0).
 
 Implements Turn-1 Pinned KV-Cache Prefix, 1-Hop/2-Hop Topological Edge Propagation,
-OKF v0.2 Top-3 Dossier Co-Bundling, KG-N5 Negation Filtering, `/dev/shm` Per-Turn
+OKF v0.3 Top-3 Dossier Co-Bundling, KG-N5 Negation Filtering, `/dev/shm` Per-Turn
 Cache, Dual-Mode SWE vs Portfolio Classifier, Option `[1/2]` Reply Carryover, and
 Antigravity 2.29+ `HookSystemMessage` Schema Enforcement.
 """
@@ -102,35 +102,45 @@ def scrub(text: str) -> str:
 
 
 def _okf_trust_summary(props: dict) -> dict:
+    """Computes OKF v0.3 trust tier (§5.2/§5.3/§7), freshness (§5.5), provenance (§5.1), and attestation (§10.2)."""
     out = {}
-    tier = props.get("trust_tier")
-    ver = props.get("verified")
-    if isinstance(ver, dict) and ver:
-        out["verified_by"] = f"{ver.get('by', '?')} @ {str(ver.get('at', '?'))[:10]}"
-    elif isinstance(ver, list) and ver:
-        actors = [f"{v.get('by', '?')} @ {str(v.get('at', '?'))[:10]}" for v in ver if isinstance(v, dict)]
-        if actors:
-            out["verified_by"] = ", ".join(actors)
-    if tier:
+    _src_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    if _src_root not in sys.path:
+        sys.path.insert(0, _src_root)
+    from knowledge_graph.okf_knowledge_compiler import (
+        coerce_list,
+        compute_freshness,
+        compute_trust_tier,
+    )
+
+    if props.get("verified") is not None or props.get("generated") is not None:
+        trust = compute_trust_tier(props)
+        tier = trust["trust_tier"]
         out["trust_tier"] = tier
-    srcs = props.get("sources")
-    if isinstance(srcs, list) and srcs:
+        if trust["current_verifiers"]:
+            out["verified_by"] = ", ".join(
+                f"{v['by']} @ {v['at'][:10]}" for v in trust["current_verifiers"]
+            )
+        elif trust["historical_verifiers"]:
+            out["verified_before_last_change"] = ", ".join(
+                f"{v['by']} @ {v['at'][:10]}" for v in trust["historical_verifiers"]
+            )
+    elif props.get("trust_tier"):
+        out["trust_tier"] = props["trust_tier"]
+
+    srcs = coerce_list(props.get("sources"))
+    if srcs:
         ids = [str(s.get("id") or s.get("resource") or "") for s in srcs if isinstance(s, dict)]
         out["sources"] = f"{len(srcs)} ({', '.join(i for i in ids[:3] if i)})"
+
     sa = props.get("stale_after")
-    if isinstance(sa, str) and sa:
-        try:
-            sa_dt = datetime.datetime.fromisoformat(sa.replace("Z", "+00:00"))
-            if sa_dt.tzinfo is None:
-                sa_dt = sa_dt.replace(tzinfo=datetime.timezone.utc)
-            stale = datetime.datetime.now(datetime.timezone.utc) >= sa_dt
-            out["freshness"] = (
-                f"STALE since {sa[:10]} - re-verify before use" if stale else f"fresh until {sa[:10]}"
-            )
-        except Exception:
-            out["freshness"] = f"stale_after {sa}"
+    if sa is not None and sa != "":
+        fresh = compute_freshness(sa)
+        if fresh.get("summary"):
+            out["freshness"] = fresh["summary"]
+
     comp = props.get("computation")
-    if isinstance(comp, dict) and comp:
+    if isinstance(comp, dict) and comp.get("runtime") and comp.get("attester") and comp.get("attestable") is not False:
         out["attested_computation"] = ", ".join(
             f"{k}={comp[k]}" for k in ("runtime", "executor", "attester") if comp.get(k)
         )
@@ -473,8 +483,8 @@ def resolve_hybrid_entities(
         )
         if kw_hits > 0:
             trust = _okf_trust_summary(props)
-            tier_bonus = {"human-reviewed": 3, "machine-confirmed": 2}.get(props.get("trust_tier"), 0)
-            stale_pen = 10 if str(trust.get("freshness", "")).startswith("STALE") else 0
+            tier_bonus = {"human-reviewed": 3, "machine-confirmed": 2}.get(trust.get("trust_tier"), 0)
+            stale_pen = 10 if str(trust.get("freshness", "")).startswith(("STALE", "MALFORMED")) else 0
             emit = {
                 k: props[k]
                 for k in sorted(props.keys())
@@ -1286,7 +1296,7 @@ def run_pre_invocation_grounding(
     model_name: str = "",
     invocation_num: int = 1,
 ) -> Dict[str, Any]:
-    """Executes live PreInvocation KG + OKF v0.2 + 20-Skill + #T5e + JIT Relay + Adaptive Surfacing grounding."""
+    """Executes live PreInvocation KG + OKF v0.3 + 20-Skill + #T5e + JIT Relay + Adaptive Surfacing grounding."""
     clean_prompt = strip_canary_headers(prompt_text or "")
     mode_info = classify_execution_mode(clean_prompt, cwd=cwd)
     kg_data = load_kg()

@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+- **Open Knowledge Format (OKF) v0.3 Conformance (`src/knowledge_graph/okf_knowledge_compiler.py`, `src/knowledge_graph/validate_okf.py`, `src/hooks/kg_pre_invocation_hook.py`, `src/knowledge_graph/init_knowledge_graph.py`, `src/knowledge_graph/kg_serving_cache.py`, `src/knowledge_graph/dreaming_engine.py`, `resources/knowledge_graph.seed.json`, `kb/index.md`, `kb/log.md`, Issue #9)**:
+  - Replaced line-by-line frontmatter parsing with a YAML 1.2 duplicate-key-rejecting loader (`PyYAML` with stdlib fallback), single-item scalar list coercion without comma-splitting (§11.2), non-concept `.md` skipping (`README.md`, `AGENTS.md`, `SKILL.md`, §3.2), unknown `type` and `x-*` extension preservation (§4.1), and deterministic slug derivation for `id`-less v0.3 concepts.
+  - Adopted OKF v0.3 lifecycle `status` (`draft | stable | deprecated`, compat alias `verified -> stable`, strict rejection under `--strict-v03`) and `superseded_by` -> `SUPERSEDED_BY` edge generation (§5.4).
+  - Upgraded bundle-root `kb/index.md` to metadata-only frontmatter (`okf_version: "0.3"`, `license: Apache-2.0`) and `kb/log.md` to ISO 8601 `## YYYY-MM-DD` date headings (§3.1, §8.1, §9), plus added `--strict-v03`, `--allow-home-paths`, and default utility-directory exclusions (`backups/`, `archive/`, `logs/`, `exports/`) to `validate_okf.py`.
+  - Added `compute_trust_tier()` (§5.2/§5.3/§7: current `verified[].at >= generated.at` and `human:<id>` vs `team:`/`process:`), `parse_rfc3339()` & `compute_freshness()` (§5/§5.5/§13.2: rejecting offset-less datetimes and failing closed on malformed `stale_after`), `resolve_bundle_path()` (§6/§6.2/§12.1: file-relative + `/`-root resolution, `realpath` escape rejection, and v0.2 bundle-root fallback), and `locate_attested_computation()` (§10/§11.2: requiring `runtime` + `attester` + inline/file computation).
+  - Aligned `_okf_trust_summary()` and OKF entity scoring in `kg_pre_invocation_hook.py` with OKF v0.3 trust tiers, fail-closed freshness, and attestation gating.
+  - Updated KG initializer, seed JSON, and warm serving cache to `2.1-OKF-v0.3` / `okf_version: "0.3"`.
+- **Installer Runtime Mirror Sync & Missing `utils` Package (`scripts/install.sh`, Issue #9)**:
+  - Added `utils` to `~/.gemini/antigravity/bin/${mod}` installation loop so modules importing `utils.runtime_paths` resolve cleanly.
+  - Added non-destructive overlays for pre-existing legacy `~/.gemini/antigravity/{knowledge_graph,hooks,autonomy_engine,mcp_servers,utils}` and `~/.gemini/config/src/` directories so upgraded hosts stay in SHA-256 parity without deleting user-added scripts or bloating fresh installs.
+
 ### Fixed
 - **Public Decisions API Wire Format (`src/autonomy_engine/public_decision_client.py`, Issue #7)**:
   - Added `"noul"` first in `_parse_single_answer()` (including nested dict fallback and falsy `0.0` preservation) so live `/v1beta/decisions` binary probabilities populate across all `noul` callers (Surfaces 1-3, Surface 5, `proactive_editorial_gate.py`, and `proactive_session_auditor.py`).

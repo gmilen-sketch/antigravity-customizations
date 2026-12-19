@@ -3,7 +3,7 @@
 # Antigravity Customizations Suite — Universal Multi-Harness Installer (v1.8.0)
 # Zero Web Hub / Zero Proxy Edition. Installs the Unified 7-Primitive Plugin,
 # Zero-Touch Turn-1 Reconciler (`lazy_plugin_bootstrap.py`), Bitemporal Knowledge
-# Graph (`OKF v0.2` + `resources/knowledge_graph.seed.json`), 20 PD-Q Skills,
+# Graph (`OKF v0.3` + `resources/knowledge_graph.seed.json`), 20 PD-Q Skills,
 # 5 Custom Subagents (with subagent-scoped `hooks.json`), 3 Sidecars (AuxPane UI,
 # CDC Watcher, Nightly Dreaming), 5 Modular Domain/Proactive Plugins, Role Bundle, and
 # 10 FastMCP/Node MCP Servers into:
@@ -175,13 +175,37 @@ if src_plugins.is_dir():
                 (target / "sidecars.json").write_text(json.dumps(scdata, indent=2) + "\n", encoding="utf-8")
 PYMOD
 
-    for mod in autonomy_engine knowledge_graph hooks diagram_renderer mcp_google_workspace mcp_node_stub mcp_servers playwright_scraper six_hats_evaluator; do
+    for mod in autonomy_engine knowledge_graph hooks diagram_renderer mcp_google_workspace mcp_node_stub mcp_servers playwright_scraper six_hats_evaluator utils; do
         rm -rf "${DEST_HOME}/.gemini/antigravity/bin/${mod}"
         cp -r "${REPO_ROOT}/src/${mod}" "${DEST_HOME}/.gemini/antigravity/bin/${mod}"
         chmod +x "${DEST_HOME}/.gemini/antigravity/bin/${mod}"/*.py "${DEST_HOME}/.gemini/antigravity/bin/${mod}"/*.sh 2>/dev/null || true
     done
     cp "${REPO_ROOT}/src/mcp_deep_research.py" "${DEST_HOME}/.gemini/antigravity/bin/mcp_deep_research.py"
     chmod +x "${DEST_HOME}/.gemini/antigravity/bin/mcp_deep_research.py" 2>/dev/null || true
+
+    # Non-destructively refresh pre-existing legacy runtime overlays so upgraded hosts do not retain stale modules
+    # or miss sibling `mcp_servers` / `utils` packages (without deleting user-added scripts or bloating fresh installs).
+    local legacy_ag_present="false"
+    for lmod in knowledge_graph hooks autonomy_engine mcp_servers utils; do
+        if [[ -d "${DEST_HOME}/.gemini/antigravity/${lmod}" ]]; then
+            legacy_ag_present="true"
+            break
+        fi
+    done
+    if [[ "$legacy_ag_present" == "true" ]]; then
+        for lmod in knowledge_graph hooks autonomy_engine mcp_servers utils; do
+            mkdir -p "${DEST_HOME}/.gemini/antigravity/${lmod}"
+            cp -r "${REPO_ROOT}/src/${lmod}/." "${DEST_HOME}/.gemini/antigravity/${lmod}/"
+            chmod +x "${DEST_HOME}/.gemini/antigravity/${lmod}"/*.py "${DEST_HOME}/.gemini/antigravity/${lmod}"/*.sh 2>/dev/null || true
+        done
+    fi
+    if [[ -d "${DEST_HOME}/.gemini/config/src" ]]; then
+        for lmod in knowledge_graph hooks autonomy_engine mcp_servers utils; do
+            mkdir -p "${DEST_HOME}/.gemini/config/src/${lmod}"
+            cp -r "${REPO_ROOT}/src/${lmod}/." "${DEST_HOME}/.gemini/config/src/${lmod}/"
+            chmod +x "${DEST_HOME}/.gemini/config/src/${lmod}"/*.py "${DEST_HOME}/.gemini/config/src/${lmod}"/*.sh 2>/dev/null || true
+        done
+    fi
 
     if [[ "$PLUGIN_ONLY" == "true" ]]; then
         # Single canonical active root: native plugin (~/.gemini/config/plugins/antigravity-customizations/)

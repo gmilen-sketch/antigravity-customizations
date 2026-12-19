@@ -5,7 +5,7 @@ Purpose: Bootstraps an empty long-term Knowledge Graph schema skeleton (`0` pre-
   entities, `0` pre-loaded edges) at `~/.gemini/antigravity/knowledge_graph.json` (or `KG_JSON_PATH`) and
   pre-warms the shared-memory serving caches (`/dev/shm/agw_kg_warm_cache.json` and `/dev/shm/kg_warm_cache.json`)
   without injecting any pre-loaded domain or documentation entities. Optionally synchronizes user-created
-  Open Knowledge Format (`OKF v0.2`) dossiers from `kb/` only when `--sync-kb` (`sync_kb=True`) is explicitly passed.
+  Open Knowledge Format (`OKF v0.3`) dossiers from `kb/` only when `--sync-kb` (`sync_kb=True`) is explicitly passed.
 How It Is Used: Invoked by `scripts/install.sh`, `scripts/run_ab_benchmark.py`, and MCP/hook bootstrap.
 """
 
@@ -53,10 +53,11 @@ def init_knowledge_graph(
 
     now_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     payload = {
-        "version": "2.1-OKF-v0.2",
+        "version": "2.1-OKF-v0.3",
+        "okf_version": "0.3",
         "initialized_at": now_iso,
         "metadata": {
-            "schema_version": "okf-v0.2",
+            "schema_version": "okf-v0.3",
             "package_version": "1.8.0",
             "description": "Empty Bitemporal Knowledge Graph skeleton for the Antigravity Customizations Suite.",
         },

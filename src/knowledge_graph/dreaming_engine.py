@@ -7,7 +7,7 @@ evaluates W1-W16 token waste patterns, applies AAAK 3-pass compression, enforces
 multi-session (`>= 2` sessions) and multi-day (`>= 2` UTC days) recurrence before activating
 rules, evicts decayed (`decayed_confidence < 0.15`) or unhelpful (7-day negative quality delta)
 `steer:*` rules, consumes `/dev/shm/dreaming_reasoned_implementation_plan.json`, compiles Open
-Knowledge Format (OKF v0.2) dossiers (`kb/`), and atomically warms `/dev/shm/kg_warm_cache.json`.
+Knowledge Format (OKF v0.3) dossiers (`kb/`), and atomically warms `/dev/shm/kg_warm_cache.json`.
 """
 
 import os
@@ -460,7 +460,7 @@ def run_dreaming_pipeline(
         except Exception:
             pass
 
-    # 3. Synchronize Open Knowledge Format (OKF v0.2) Dossiers (`kb/`) into KG & Warm Cache
+    # 3. Synchronize Open Knowledge Format (OKF v0.3) Dossiers (`kb/`) into KG & Warm Cache
     kb_dir = resolve_active_kb_dir(kb_root)
     okf_res = sync_kb_to_graph(kb_root=kb_dir, graph_path=active_graph, cache_path=warm_cache_path)
 
@@ -502,7 +502,7 @@ def run_dreaming_pipeline(
 * **Session Traces Evaluated**: `{len(traces)}` (past {lookback_hours}h) | **Average Quality Score**: `{avg_score}%`
 * **AAAK Token Compression Savings**: `{compression_ratio}%` character reduction
 * **User Steering Directives**: `{activated_steers_count}` active, `{provisional_steers_count}` provisional, `{evicted_decayed_count}` decayed evicted, `{evicted_unhelpful_count}` negative-utility evicted (Saboteur Verdict: `{saboteur_res['verdict']}`)
-* **Open Knowledge Format (OKF v0.2) Dossiers Synced**: `{okf_res.get('synced_dossiers', 0)}`
+* **Open Knowledge Format (OKF v0.3) Dossiers Synced**: `{okf_res.get('synced_dossiers', 0)}`
 * **Knowledge Graph Topology**: `{kg_res.get('added_edges_count', 0)}` predicted edges added via Adamic-Adar
 * **ACT-R & Temporal Decay**: Applied across `{kg_res.get('decayed_nodes_count', 0)}` graph entities
 * **0ms RAM Cache**: Atomically warmed at `{warm_cache_path}`
