@@ -120,10 +120,10 @@ When **Prompt 1** completes, your agent will output a verification summary match
 | :--- | :--- | :--- |
 | **Legacy Backup & Review** | Prior rules, skills, subagents, hooks, and MCPs backed up & reviewed in `LEGACY_CUSTOMIZATIONS_REVIEW.md` | ✅ |
 | [**plugin.json**](plugin.json) & [**plugins/**](plugins/) | Root `v1.8.1` plugin, `enterprise_architect` bundle, and 5 modular packs (4 domain + opt-in `agy-proactive`) installed | ✅ |
-| [**knowledge_graph.seed.json**](resources/knowledge_graph.seed.json) | Empty Bitemporal Knowledge Graph (`OKF v0.2`) skeleton initialized (`0` pre-loaded nodes, `0` edges, `< 1 ms` warm cache) | ✅ |
+| [**knowledge_graph.seed.json**](resources/knowledge_graph.seed.json) | Empty Bitemporal Knowledge Graph (`OKF v0.3`) skeleton initialized (`0` pre-loaded nodes, `0` edges, `< 1 ms` warm cache) | ✅ |
 | [**skills.json**](skills.json) (`20` Skills) | `7` Tier-1 always-on skills (`-58%` token drop) + `13` Tier-2 dynamic skills active | ✅ |
 | [**agents.json**](agents.json) (`5` Subagents) | Goldfish, Judge, Critic, Dreaming Reasoner, and Workspace Housekeeper subagents ready | ✅ |
 | [**rules.json**](rules.json) (`3` Arm B Rules) | [GEMINI.md](rules/GEMINI.md), [AGENTS.md](rules/AGENTS.md), and [no-bullshit.md](rules/no-bullshit.md) (`< 7 KB` total budget) active | ✅ |
 | [**hooks.json**](hooks.json) (`ParseHooks`) | `sentinel-policy-guard`, `knowledge-graph-grounding`, and `black-hat-completion-gate` active | ✅ |
 | [**mcp_config.json**](mcp_config.json) & [**sidecars.json**](sidecars.json) | `10` Eager MCP servers (`alwaysLoad: true`) + `3` zero-permission sidecars ready | ✅ |
-| [**test_customizations_suite.py**](tests/test_customizations_suite.py) | All `62/62` clean-room, Wave-12, Dreaming, plugin, `v1.7.0` decision-gate, and `v1.8.1` proactive tests pass | ✅ |
+| [**test_customizations_suite.py**](tests/test_customizations_suite.py) | All `73/73` clean-room, Wave-12, Dreaming, plugin, `v1.7.0` decision-gate, and `v1.8.1` proactive tests pass | ✅ |
