@@ -31,11 +31,13 @@ these exact steps without interactive prompts:
    python3 -B "$HOME/antigravity-customizations/src/hooks/lazy_plugin_bootstrap.py" \
      --backup-existing --home "$HOME"
 
-3. Install the Unified Plugin, 4 Modular Domain Packs (agy-core-governance,
-   agy-knowledge-graph, agy-cloud-architect, agy-workspace-automation), Role Bundle,
-   Bitemporal Knowledge Graph, 20 PD-Q Skills, 5 Subagents, 3 Arm B Rules,
-   4 ParseHooks Lifecycle Hooks, 10 Eager MCP Servers, and 3 Zero-Permission Sidecars,
-   and run the built-in 7-primitive + unit-test verifier:
+3. Install the Unified Plugin, 5 Modular Packs (4 core domain packs:
+   agy-core-governance, agy-knowledge-graph, agy-cloud-architect,
+   agy-workspace-automation + opt-in agy-proactive), Role Bundle,
+   Bitemporal Knowledge Graph, 20 PD-Q Skills, 5 Subagents, 6 Rules
+   (3 always-on + 3 conditional), 6 ParseHooks Lifecycle Hooks, 10 Eager MCP
+   Servers, and 3 Zero-Permission Sidecars, and run the built-in 7-primitive +
+   unit-test verifier:
    cd "$HOME/antigravity-customizations" && ./scripts/install.sh --target all --verify
 
 4. If the native `agy` CLI is available on PATH, also register the root plugin via:
@@ -83,7 +85,7 @@ into `~/.gemini/config/mcp_config.json`, then verify with:
 
 ## 🧩 Prompt 3: Selective Modular Domain Pack Deployment (Antigravity 2.0 UI / CLI)
 
-Paste this prompt if you want to install the suite for **Antigravity 2.0 / `agy` CLI only** and selectively toggle the 4 modular domain packs (`agy-core-governance`, `agy-knowledge-graph`, `agy-cloud-architect`, `agy-workspace-automation`):
+Paste this prompt if you want to install the suite for **Antigravity 2.0 / `agy` CLI only** and selectively toggle the 4 core modular domain packs (`agy-core-governance`, `agy-knowledge-graph`, `agy-cloud-architect`, `agy-workspace-automation`; plus opt-in `agy-proactive` as the 5th pack):
 
 ```text
 Clone https://github.com/gmilen-sketch/antigravity-customizations.git into
@@ -91,10 +93,9 @@ Clone https://github.com/gmilen-sketch/antigravity-customizations.git into
 `./scripts/install.sh --target agy --plugin-only --verify`,
 inspect `LEGACY_CUSTOMIZATIONS_REVIEW.md` under
 `~/.gemini/antigravity/plugin_data/antigravity-customizations/` for any backed-up
-user customizations, and list the 5 installed plugin directories under
-`~/.gemini/config/plugins/` (`antigravity-customizations`, `agy-core-governance`,
-`agy-knowledge-graph`, `agy-cloud-architect`, `agy-workspace-automation`) in a
-3-column status table.
+user customizations, and list the installed plugin directories under
+`~/.gemini/config/plugins/` (`antigravity-customizations` plus the 4 core domain
+packs, and optional `agy-proactive` if enabled) in a 3-column status table.
 ```
 
 ---
@@ -123,7 +124,7 @@ When **Prompt 1** completes, your agent will output a verification summary match
 | [**knowledge_graph.seed.json**](resources/knowledge_graph.seed.json) | Empty Bitemporal Knowledge Graph (`OKF v0.3`) skeleton initialized (`0` pre-loaded nodes, `0` edges, `< 1 ms` warm cache) | ✅ |
 | [**skills.json**](skills.json) (`20` Skills) | `7` Tier-1 always-on skills (`-58%` token drop) + `13` Tier-2 dynamic skills active | ✅ |
 | [**agents.json**](agents.json) (`5` Subagents) | Goldfish, Judge, Critic, Dreaming Reasoner, and Workspace Housekeeper subagents ready | ✅ |
-| [**rules.json**](rules.json) (`3` Arm B Rules) | [GEMINI.md](rules/GEMINI.md), [AGENTS.md](rules/AGENTS.md), and [no-bullshit.md](rules/no-bullshit.md) (`< 7 KB` total budget) active | ✅ |
-| [**hooks.json**](hooks.json) (`ParseHooks`) | `sentinel-policy-guard`, `knowledge-graph-grounding`, and `black-hat-completion-gate` active | ✅ |
+| [**rules.json**](rules.json) (`6` Rules) | `3` always-on ([GEMINI.md](rules/GEMINI.md), [AGENTS.md](rules/AGENTS.md), [no-bullshit.md](rules/no-bullshit.md), `< 7 KB` budget) + `3` conditional rules active | ✅ |
+| [**hooks.json**](hooks.json) (`6` Lifecycle Hooks) | `PreInvocation`, `PostInvocation`, `PreToolUse`, `PostToolUse`, `Stop`, and `SessionStart` (`sentinel`, `kg-grounding`, `output-reducer`, `black-hat-gate`) active | ✅ |
 | [**mcp_config.json**](mcp_config.json) & [**sidecars.json**](sidecars.json) | `10` Eager MCP servers (`alwaysLoad: true`) + `3` zero-permission sidecars ready | ✅ |
 | [**test_customizations_suite.py**](tests/test_customizations_suite.py) | All `73/73` clean-room, Wave-12, Dreaming, plugin, `v1.7.0` decision-gate, and `v1.8.1` proactive tests pass | ✅ |
